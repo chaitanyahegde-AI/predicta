@@ -9,16 +9,25 @@ going over budget, and suggests ways to bring the cost down.
 
 ![Dashboard](docs/screenshots/desktop-light.png)
 
-## Status
+## Screens
 
-| Screen | State |
+| Screen | Route | What it shows |
+|---|---|---|
+| Dashboard | `/` | KPI cards, predicted vs actual spend, recent projects with risk badges |
+| New estimate | `/estimate/new` | 4-step form with validation, helper text and a live preliminary range |
+| Prediction result | `/prediction/<id>` | Cost with P10–P90 range, overrun probability, phase/resource breakdown, cost drivers, savings ideas |
+| Optimizer | `/optimizer?id=<id>` | Team, timeline and scope sliders with live cost, cost-by-timeline curve, applicable savings ideas |
+| Model insights | `/models` | Linear regression, random forest, XGBoost (and COCOMO II baseline) on MAE, RMSE, R², MAPE; actual vs predicted scatter; feature importance |
+| Projects history | `/history` | Search, filters, sorting, pagination and CSV export (`/history/export.csv`) |
+
+| | |
 |---|---|
-| Dashboard | Built |
-| New estimate | Next |
-| Prediction result | Planned |
-| Optimizer / what-if | Planned |
-| Model insights | Planned |
-| Projects history | Planned |
+| ![New estimate](docs/screenshots/estimate.png) | ![Prediction result](docs/screenshots/prediction.png) |
+| ![Optimizer](docs/screenshots/optimizer.png) | ![Model insights](docs/screenshots/models.png) |
+| ![Projects history](docs/screenshots/history.png) | ![Dark mode](docs/screenshots/desktop-dark.png) |
+
+Every chart has a table view, every page works with the keyboard, and on phones the
+sidebar becomes a bottom nav.
 
 ## Run it
 
@@ -31,11 +40,19 @@ FLASK_DEBUG=1 .venv/bin/flask --app app run
 Open http://127.0.0.1:5000. The compiled CSS, fonts, icons and Chart.js are committed, so
 Node is only needed if you change styles.
 
-Preview the other states of the dashboard:
+On Windows (PowerShell):
 
-- `/?state=loading`: skeleton loading state
-- `/?state=error`: the service-unavailable state
-- `/?domain=Internal%20IT&risk=high`: the empty "no matches" state
+```powershell
+py -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+$env:FLASK_DEBUG=1; .venv\Scripts\flask --app app run
+```
+
+Saved estimates go to `instance/estimates.json` (not committed).
+
+Preview loading and error states on any data screen by adding `?state=loading` or
+`?state=error` (for example `/?state=loading`, `/models?state=error`). Empty states:
+`/?domain=Internal%20IT&risk=high`, `/history?q=zzzz`.
 
 ## Change styles or icons
 
@@ -51,20 +68,31 @@ npm run vendor         # re-copies Chart.js, fonts and the Lucide icon sprite
 app.py                         Flask entry point
 costra/
   data/mock_data.py            ALL mock data (INR) — the only file to replace
-  services/portfolio.py        What views call; swap the bodies for real model API calls
+  services/portfolio.py        Dashboard figures
+  services/estimator.py        Cost model: prediction, range, overrun risk, drivers, savings ideas
+  services/insights.py         Model comparison metrics (MAE, RMSE, R²)
+  services/history.py          Search, filter, sort and CSV export
+  services/store.py            Saved estimates (JSON in instance/)
+  services/validation.py       Server-side form rules (mirrors the client)
   formatting.py                ₹ formatting with lakh/crore grouping
   views.py                     Routes
   templates/                   Jinja templates (base shell, dashboard, macros)
   static/css/input.css         Design tokens + Tailwind source  → app.css (built)
-  static/js/                   app.js (theme, count-up, toggles), charts.js, dashboard.js
+  static/js/                   app.js (theme, count-up, toggles), charts.js, one file per screen
 docs/design-system.md          The approved design system
 ```
 
 ## Connecting the real model
 
 Views never read `mock_data.py` directly. Replace the function bodies in
-`costra/services/portfolio.py` with calls to your model's API and return the same
-shapes. Raise `ServiceError` on failure and the error state is shown automatically.
+`costra/services/` (start with `estimator.predict` and `insights.get_insights`) with calls
+to your model's API and return the same shapes. Raise `ServiceError` on failure and the
+error state is shown automatically.
+
+JSON endpoints used by the pages:
+
+- `POST /api/quick-estimate`: form fields → preliminary P10/P50/P90 and overrun probability
+- `POST /api/scenario`: `{"id": "PRJ-2041", "changes": {"team_size": 12, "duration_months": 15, "function_points": 1100}}` → baseline vs scenario, curve and savings ideas
 
 ## Design
 

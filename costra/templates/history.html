@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, page_header, status_badge, variance_text, error_state, empty_state %}
+
+{% set base_args = {"q": q.q or None, "domain": q.domain or None, "methodology": q.methodology or None,
+                    "status": q.status or None, "outcome": q.outcome or None} %}
+
+{% macro sort_th(key, label, align="left", extra="") -%}
+{%- set active = q.sort == key -%}
+{%- set next_dir = "asc" if active and q.dir == "desc" else "desc" -%}
+<th scope="col" class="{{ 'text-right' if align == 'right' }} {{ extra }}" {% if active %}aria-sort="{{ 'ascending' if q.dir == 'asc' else 'descending' }}"{% endif %}>
+  <a href="{{ url_for('main.history', sort=key, dir=next_dir, **base_args) }}" class="inline-flex items-center gap-1 rounded hover:text-ink {{ 'text-ink' if active }}">
+    {{ label }}{{ icon("arrow-up" if active and q.dir == "asc" else "arrow-down" if active else "arrow-up-down", "icon-sm " ~ ('' if active else 'opacity-50')) }}
+  </a>
+</th>
+{%- endmacro %}
+
+{% macro status_pill(s) -%}
+{%- set cls = {"Active": "border-accent/30 bg-accent-soft text-accent", "Completed": "border-line-strong bg-surface-2 text-ink-2", "Estimate": "border-line-strong border-dashed text-ink-2"}[s] -%}
+<span class="badge {{ cls }}">{{ s }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div class="mx-auto max-w-[1440px]">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    {{ page_header("Projects history", "Every active, completed and estimated project. Search, filter and export.") }}
+    <div class="flex items-center gap-2">
+      <a href="{{ url_for('main.history_export', sort=q.sort, dir=q.dir, **base_args) }}" class="btn btn-secondary" download>{{ icon("download") }}Export CSV</a>
+      <a href="{{ url_for('main.new_estimate') }}" class="btn btn-primary">{{ icon("plus") }}New estimate</a>
+    </div>
+  </div>
+
+  {# ------------------------------------------------------------ filters #}
+  <form method="get" action="{{ url_for('main.history') }}" class="mt-5 flex flex-wrap items-end gap-2" data-autosubmit aria-label="Search and filter projects">
+    <div class="flex w-full flex-col gap-1 sm:w-72">
+      <label for="h-q" class="label">Search</label>
+      <div class="relative">
+        <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3">{{ icon("search") }}</span>
+        <input id="h-q" name="q" type="search" value="{{ q.q }}" placeholder="Name, ID or owner" class="input h-9 pl-9" data-search>
+      </div>
+    </div>
+    {% set selects = [
+      ("domain", "Domain", "All domains", options.domains),
+      ("methodology", "Methodology", "All methodologies", options.methodologies),
+      ("status", "Status", "Any status", statuses),
+    ] %}
+    {% for name, label, placeholder, opts in selects %}
+    <div class="flex flex-col gap-1">
+      <label for="h-{{ name }}" class="label">{{ label }}</label>
+      <select id="h-{{ name }}" name="{{ name }}" class="select min-w-36">
+        <option value="">{{ placeholder }}</option>
+        {% for o in opts %}<option {% if q[name] == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endfor %}
+    <div class="flex flex-col gap-1">
+      <label for="h-outcome" class="label">Budget</label>
+      <select id="h-outcome" name="outcome" class="select min-w-36">
+        <option value="">Any</option>
+        {% for v, l in [("under", "Under budget"), ("on", "On budget"), ("over", "Over budget")] %}<option value="{{ v }}" {% if q.outcome == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if q.sort != "date" %}<input type="hidden" name="sort" value="{{ q.sort }}">{% endif %}
+    {% if q.dir != "desc" %}<input type="hidden" name="dir" value="{{ q.dir }}">{% endif %}
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if q.active %}<a href="{{ url_for('main.history') }}" class="btn btn-ghost">{{ icon("filter-x") }}Clear</a>{% endif %}
+  </form>
+
+  {% if error %}
+    {{ error_state("Couldn’t load project history", error, url_for('main.history', **base_args)) }}
+  {% elif loading_preview %}
+    <div class="card card-pad mt-4" aria-busy="true"><span class="sr-only">Loading projects…</span>{% for _ in range(8) %}<div class="skeleton mt-4 h-6 w-full first:mt-0"></div>{% endfor %}</div>
+  {% elif not result.total %}
+    {% if q.active %}
+      {{ empty_state("search", "No projects match", "Nothing matches “" ~ (q.q or "these filters") ~ "”. Check the spelling or clear the filters.", url_for('main.history'), "Clear filters", "filter-x", False) }}
+    {% else %}
+      {{ empty_state("folder-open", "No projects yet", "Projects and estimates you create will be listed here.", url_for('main.new_estimate'), "New estimate") }}
+    {% endif %}
+  {% else %}
+    {% set s = result.summary %}
+    <p class="mt-4 text-sm text-ink-2" aria-live="polite">
+      Showing <span class="num font-medium text-ink">{{ result.start }}–{{ result.end }}</span> of <span class="num font-medium text-ink">{{ result.total }}</span> project{{ "" if result.total == 1 else "s" }}
+      · <span class="num">{{ s.budget|inr_compact }}</span> total budget
+      {% if s.completed %}· <span class="num font-medium text-ink">{{ s.completed_on_or_under }} of {{ s.completed }}</span> completed projects finished on or under budget{% endif %}
+    </p>
+
+    <section class="card mt-3" aria-label="Projects">
+      <div class="hidden overflow-x-auto md:block">
+        <table class="table-data">
+          <thead><tr>
+            {{ sort_th("name", "Project") }}
+            <th scope="col" class="hidden lg:table-cell">Owner</th>
+            <th scope="col" class="hidden xl:table-cell">Methodology</th>
+            <th scope="col">Status</th>
+            {{ sort_th("budget", "Budget", "right") }}
+            {{ sort_th("cost", "Cost", "right") }}
+            {{ sort_th("variance", "Variance", "right") }}
+            <th scope="col">Budget status</th>
+            {{ sort_th("date", "Date", "right") }}
+          </tr></thead>
+          <tbody>
+            {% for r in result.rows %}
+            {% set href = url_for('main.prediction_detail', subject_id=r.id) if r.linkable else None %}
+            <tr {% if href %}data-href="{{ href }}"{% endif %}>
+              <td>
+                {% if href %}<a href="{{ href }}" class="font-medium text-ink hover:text-accent hover:underline">{{ r.name }}</a>{% else %}<span class="font-medium">{{ r.name }}</span>{% endif %}
+                <div class="text-xs text-ink-2"><span class="font-mono text-[11px]">{{ r.id }}</span> · {{ r.domain }}</div>
+              </td>
+              <td class="hidden text-ink-2 lg:table-cell">{{ r.owner }}</td>
+              <td class="hidden text-ink-2 xl:table-cell">{{ r.methodology }}</td>
+              <td>{{ status_pill(r.status) }}</td>
+              <td class="num text-right">{{ r.budget|inr_compact if r.budget else "—" }}</td>
+              <td class="num text-right"><span class="font-medium">{{ r.cost|inr_compact }}</span><div class="text-[11px] text-ink-2">{{ r.cost_label }}</div></td>
+              <td class="text-right">{% if r.variance_pct is not none %}{{ variance_text(r.variance_pct, r.outcome) }}{% else %}<span class="text-ink-3">—</span>{% endif %}</td>
+              <td>{% if r.outcome %}{{ status_badge(r.outcome) }}{% else %}<span class="text-xs text-ink-2">No budget</span>{% endif %}</td>
+              <td class="num text-right text-ink-2"><span>{{ r.date|short_date }} {{ r.date[:4] }}</span><div class="text-[11px]">{{ r.date_label }}</div></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="divide-y divide-line md:hidden">
+        {% for r in result.rows %}
+        <li>
+          {% set inner %}
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0"><p class="truncate font-medium">{{ r.name }}</p><p class="text-xs text-ink-2"><span class="font-mono text-[11px]">{{ r.id }}</span> · {{ r.status }} · {{ r.date|short_date }} {{ r.date[:4] }}</p></div>
+              {% if r.outcome %}{{ status_badge(r.outcome) }}{% endif %}
+            </div>
+            <div class="mt-2 flex items-center justify-between text-xs">
+              <span class="text-ink-2">{{ r.cost_label }} <span class="num font-medium text-ink">{{ r.cost|inr_compact }}</span>{% if r.budget %} of {{ r.budget|inr_compact }}{% endif %}</span>
+              {% if r.variance_pct is not none %}{{ variance_text(r.variance_pct, r.outcome) }}{% endif %}
+            </div>
+          {% endset %}
+          {% if r.linkable %}<a href="{{ url_for('main.prediction_detail', subject_id=r.id) }}" class="block px-4 py-3 hover:bg-surface-2">{{ inner }}</a>
+          {% else %}<div class="px-4 py-3">{{ inner }}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+
+      {% if result.pages > 1 %}
+      <nav class="flex items-center justify-between gap-3 border-t border-line px-4 py-3" aria-label="Pagination">
+        {% set prev_url = url_for('main.history', page=result.page - 1, sort=q.sort, dir=q.dir, **base_args) %}
+        {% set next_url = url_for('main.history', page=result.page + 1, sort=q.sort, dir=q.dir, **base_args) %}
+        {% if result.page > 1 %}<a href="{{ prev_url }}" class="btn btn-secondary">{{ icon("chevron-left") }}Previous</a>{% else %}<span class="btn btn-secondary pointer-events-none opacity-50" aria-disabled="true">{{ icon("chevron-left") }}Previous</span>{% endif %}
+        <ol class="hidden items-center gap-1 sm:flex">
+          {% for n in range(1, result.pages + 1) %}
+          <li><a href="{{ url_for('main.history', page=n, sort=q.sort, dir=q.dir, **base_args) }}" class="grid h-9 min-w-9 place-items-center rounded-(--radius-control) px-2 text-sm {{ 'bg-accent-soft font-semibold text-accent' if n == result.page else 'text-ink-2 hover:bg-surface-2' }}" {% if n == result.page %}aria-current="page"{% endif %}>{{ n }}</a></li>
+          {% endfor %}
+        </ol>
+        <span class="text-sm text-ink-2 sm:hidden">Page {{ result.page }} of {{ result.pages }}</span>
+        {% if result.page < result.pages %}<a href="{{ next_url }}" class="btn btn-secondary">Next{{ icon("chevron-right") }}</a>{% else %}<span class="btn btn-secondary pointer-events-none opacity-50" aria-disabled="true">Next{{ icon("chevron-right") }}</span>{% endif %}
+      </nav>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -13,7 +13,9 @@ export const ICONS = [
   'arrow-down-right', 'trending-up', 'trending-down', 'circle-check', 'triangle-alert', 'octagon-alert',
   'circle-alert', 'wallet', 'indian-rupee', 'percent', 'table-2', 'chart-line', 'info', 'refresh-cw',
   'download', 'funnel', 'folder-open', 'calendar', 'ellipsis', 'minus', 'shield-alert', 'target',
-  'arrow-right', 'filter-x', 'circle-help',
+  'arrow-right', 'filter-x', 'circle-help', 'pencil', 'arrow-left', 'check', 'chevron-left',
+  'lightbulb', 'loader-circle', 'rotate-ccw', 'clock', 'users', 'layers', 'code', 'printer',
+  'file-down', 'arrow-up-down', 'arrow-up', 'arrow-down', 'badge-check', 'piggy-bank', 'gauge', 'list-checks',
 ];
 
 mkdirSync(`${st}/vendor`, { recursive: true });

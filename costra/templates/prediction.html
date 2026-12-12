@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, risk_badge, status_badge, view_toggle, error_state %}
+{% set page_title = subject.name ~ " · Prediction" %}
+
+{% block content %}
+<div class="mx-auto max-w-[1440px]">
+
+  {# ------------------------------------------------------------ header #}
+  <nav aria-label="Breadcrumb" class="text-xs text-ink-2">
+    <a href="{{ url_for('main.prediction') }}" class="hover:text-ink hover:underline">Prediction result</a>
+    <span aria-hidden="true" class="mx-1">/</span><span class="text-ink">{{ subject.id }}</span>
+  </nav>
+  <div class="mt-1 flex flex-wrap items-end justify-between gap-3">
+    <div class="min-w-0">
+      <h1 class="text-xl font-semibold tracking-tight">{{ subject.name }}</h1>
+      <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+        <span class="font-mono text-xs">{{ subject.id }}</span><span aria-hidden="true">·</span>
+        {% if inputs %}<span>{{ inputs.domain }}</span><span aria-hidden="true">·</span><span>{{ inputs.methodology }}</span><span aria-hidden="true">·</span>{% endif %}
+        {% if subject.kind == "project" %}<span>Active project, {{ subject.phase|lower }} phase · {{ subject.owner }}</span>
+        {% else %}<span>Estimate created {{ subject.created|short_date }}</span>{% endif %}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{{ url_for('main.new_estimate', **{'from': subject.id}) }}" class="btn btn-secondary">{{ icon("pencil") }}{{ "Edit inputs" if subject.kind == "estimate" else "Re-estimate" }}</a>
+      <button type="button" class="btn btn-secondary" onclick="window.print()">{{ icon("printer") }}<span class="hidden sm:inline">Print</span></button>
+      <a href="{{ url_for('main.optimizer', id=subject.id) }}" class="btn btn-primary">{{ icon("sliders-horizontal") }}Open in optimizer</a>
+    </div>
+  </div>
+
+  {% if error %}
+    {{ error_state("Couldn’t calculate this prediction", error, url_for('main.prediction_detail', subject_id=subject.id)) }}
+  {% elif loading_preview %}
+    <div aria-busy="true"><span class="sr-only">Calculating prediction…</span>
+      <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div class="card card-pad h-[260px] lg:col-span-2"><div class="skeleton h-3 w-28"></div><div class="skeleton mt-4 h-10 w-52"></div><div class="skeleton mt-8 h-3 w-full"></div><div class="skeleton mt-10 h-14 w-full"></div></div>
+        <div class="card card-pad h-[260px]"><div class="skeleton h-3 w-28"></div><div class="skeleton mt-4 h-10 w-24"></div><div class="skeleton mt-6 h-2 w-full"></div></div>
+      </div>
+      <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">{% for _ in range(2) %}<div class="card card-pad"><div class="skeleton h-4 w-40"></div><div class="skeleton mt-6 h-[260px] w-full"></div></div>{% endfor %}</div>
+    </div>
+  {% else %}
+
+  {% if created %}
+  <div class="mt-4 flex items-start gap-2 rounded-(--radius-control) border border-under-line bg-under-soft px-3 py-2.5 text-sm text-under" role="status">
+    {{ icon("circle-check", "icon mt-0.5") }}
+    <p><span class="font-medium">Estimate saved as {{ subject.id }}.</span> It now appears in Projects history.</p>
+  </div>
+  {% endif %}
+
+  {% set budget = inputs.budget %}
+  {% set prob = pred.overrun_prob %}
+  {% set level = "high" if prob is not none and prob >= 0.6 else "medium" if prob is not none and prob >= 0.3 else "low" %}
+
+  {# ------------------------------------------------------------ headline #}
+  <section class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3" aria-label="Headline prediction">
+    <article class="card card-pad lg:col-span-2">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="label">Predicted cost at completion</h2>
+          <p class="mt-1 text-[40px] leading-[48px] font-semibold tracking-tight" data-countup="{{ pred.p50 }}" data-format="inr">{{ pred.p50|inr_compact }}</p>
+          <p class="text-sm text-ink-2">Most likely (P50) · <span class="num">{{ pred.p50|inr }}</span></p>
+        </div>
+        {% if pred.variance_pct is not none %}
+          {% set st = "under" if pred.variance_pct <= -thresholds.under else "over" if pred.variance_pct > thresholds.over else "on" %}
+          <div class="text-right">
+            {{ status_badge(st) }}
+            <p class="mt-1 text-xs text-ink-2"><span class="num font-medium text-ink">{{ pred.variance_pct|pct(1, True) }}</span> vs budget of {{ budget|inr_compact }}</p>
+          </div>
+        {% endif %}
+      </div>
+
+      {# range bar: P10–P90 band, P50 marker, budget marker #}
+      {% set lo_v = ([pred.p10, budget or pred.p10]|min) * 0.92 %}
+      {% set hi_v = ([pred.p90, budget or pred.p90]|max) * 1.06 %}
+      {% macro pos(v) %}{{ ((v - lo_v) / (hi_v - lo_v) * 100)|round(2) }}%{% endmacro %}
+      <figure class="mt-6" aria-label="80% confidence range from {{ pred.p10|inr_compact }} to {{ pred.p90|inr_compact }}, most likely {{ pred.p50|inr_compact }}{% if budget %}, budget {{ budget|inr_compact }}{% endif %}">
+        <div class="relative h-14">
+          <div class="absolute inset-x-0 top-6 h-2 rounded-full bg-surface-2"></div>
+          <div class="absolute top-6 h-2 rounded-full bg-accent/30" style="left: {{ pos(pred.p10) }}; width: {{ ((pred.p90 - pred.p10) / (hi_v - lo_v) * 100)|round(2) }}%"></div>
+          <div class="absolute top-4 h-6 w-0.5 -translate-x-1/2 rounded bg-accent" style="left: {{ pos(pred.p50) }}"></div>
+          <span class="num absolute top-0 -translate-x-1/2 text-xs font-medium whitespace-nowrap" style="left: {{ pos(pred.p50) }}">P50</span>
+          {% if budget %}
+          <div class="absolute top-3 h-8 border-l-2 border-dashed border-ink-2" style="left: {{ pos(budget) }}"></div>
+          <span class="absolute top-12 -translate-x-1/2 text-xs whitespace-nowrap text-ink-2" style="left: {{ pos(budget) }}">Budget</span>
+          {% endif %}
+        </div>
+        <figcaption class="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs text-ink-2">
+          <div><p>Optimistic (P10)</p><p class="num mt-0.5 text-sm font-medium text-ink">{{ pred.p10|inr_compact }}</p></div>
+          <div class="text-center"><p>Most likely (P50)</p><p class="num mt-0.5 text-sm font-medium text-ink">{{ pred.p50|inr_compact }}</p></div>
+          <div class="text-right"><p>Pessimistic (P90)</p><p class="num mt-0.5 text-sm font-medium text-ink">{{ pred.p90|inr_compact }}</p></div>
+        </figcaption>
+      </figure>
+
+      <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">
+        <div><dt class="text-xs text-ink-2">Recommended budget (P80)</dt><dd class="num mt-0.5 font-semibold">{{ pred.p80|inr_compact }}</dd></div>
+        <div><dt class="text-xs text-ink-2">Contingency over P50</dt><dd class="num mt-0.5 font-semibold">{{ (pred.p80 - pred.p50)|inr_compact }}</dd></div>
+        <div><dt class="text-xs text-ink-2">Effort</dt><dd class="num mt-0.5 font-semibold">{{ pred.effort_pm|round|int }} person-months</dd></div>
+        <div><dt class="text-xs text-ink-2">Monthly burn</dt><dd class="num mt-0.5 font-semibold">{{ pred.monthly_burn|inr_compact }}</dd></div>
+      </dl>
+    </article>
+
+    <article class="card card-pad flex flex-col">
+      <h2 class="label">Overrun probability</h2>
+      {% if prob is not none %}
+        {% set pcls = {"low": "text-under", "medium": "text-on", "high": "text-over"}[level] %}
+        <div class="mt-1 flex items-center gap-3">
+          <p class="text-[40px] leading-[48px] font-semibold tracking-tight {{ pcls }}"><span data-countup="{{ (prob * 100)|round|int }}" data-format="int">{{ (prob * 100)|round|int }}</span>%</p>
+          {{ risk_badge(level) }}
+        </div>
+        <div class="mt-2 h-2 overflow-hidden rounded-full bg-surface-2" role="img" aria-label="{{ (prob * 100)|round|int }}% overrun probability">
+          <span class="block h-full rounded-full {{ {'low': 'bg-under', 'medium': 'bg-on', 'high': 'bg-over'}[level] }}" style="width: {{ (prob * 100)|round(1) }}%"></span>
+        </div>
+        <p class="mt-3 text-sm text-ink-2">There is a <span class="font-medium text-ink">{{ (prob * 100)|round|int }}% chance</span> the final cost goes over the approved budget of <span class="num font-medium text-ink">{{ budget|inr_compact }}</span>.</p>
+      {% else %}
+        <p class="mt-2 text-sm text-ink-2">No budget was entered, so there is nothing to compare against yet.</p>
+        <a href="{{ url_for('main.new_estimate', **{'from': subject.id}) }}" class="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">Add a budget{{ icon("arrow-right", "icon-sm") }}</a>
+      {% endif %}
+      <div class="mt-auto pt-4">
+        <h3 class="text-xs font-medium text-ink-2">Budget needed for each confidence level</h3>
+        <table class="mt-2 w-full text-sm">
+          <caption class="sr-only">Budget needed for each confidence level</caption>
+          <tbody>
+            {% for label, v in [("50% confident", pred.p50), ("80% confident", pred.p80), ("90% confident", pred.p90)] %}
+            <tr class="border-t border-line"><th scope="row" class="py-1.5 text-left font-normal text-ink-2">{{ label }}</th><td class="num py-1.5 text-right font-medium">{{ v|inr_compact }}</td>
+              <td class="num w-20 py-1.5 text-right text-xs text-ink-2">{% if budget %}{{ ((v / budget - 1) * 100)|pct(0, True) }}{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  {# ------------------------------------------------------------ distribution + schedule #}
+  <section class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <article class="card lg:col-span-2" aria-labelledby="dist-title">
+      <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
+        <div>
+          <h2 id="dist-title" class="text-sm font-semibold">How likely each final cost is</h2>
+          <p class="mt-0.5 text-xs text-ink-2">Probability of the final cost, from the model’s uncertainty for a project like this</p>
+        </div>
+      </header>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
+        <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--c-accent) 22%, transparent)"></span>Within budget</li>
+        {% if budget %}<li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--c-over) 22%, transparent)"></span>Over budget</li>
+        <li class="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-ink-2)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Budget</li>{% endif %}
+      </ul>
+      <div class="px-2 pt-2 pb-3">
+        <div class="relative h-[220px]">
+          <div class="skeleton absolute inset-2" data-chart-skeleton></div>
+          <canvas id="dist-chart" role="img" aria-label="Probability curve of the final cost. Most likely {{ pred.p50|inr_compact }}; 80% range {{ pred.p10|inr_compact }} to {{ pred.p90|inr_compact }}{% if budget %}; {{ (prob * 100)|round|int }}% of the area is above the budget{% endif %}."></canvas>
+        </div>
+      </div>
+    </article>
+
+    <article class="card card-pad flex flex-col" aria-labelledby="sched-title">
+      <h2 id="sched-title" class="text-sm font-semibold">Schedule check</h2>
+      {% set comp = pred.compression %}
+      <dl class="mt-3 space-y-3 text-sm">
+        <div class="flex justify-between gap-3"><dt class="text-ink-2">Planned</dt><dd class="num font-medium">{{ inputs.duration_months }} months · {{ inputs.team_size }} people</dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-ink-2">Work needs</dt><dd class="num font-medium">{{ "%.1f"|format(pred.needed_months) }} months at this team size</dd></div>
+      </dl>
+      <div class="mt-4 rounded-(--radius-control) border px-3 py-2.5 text-sm
+        {{ 'border-over-line bg-over-soft' if comp > 1.1 else 'border-on-line bg-on-soft' if comp > 1.0 else 'border-under-line bg-under-soft' if comp > 0.8 else 'border-on-line bg-on-soft' }}">
+        {% if comp > 1.1 %}
+          <p class="flex items-center gap-1.5 font-medium text-over">{{ icon("clock", "icon-sm") }}Schedule is compressed</p>
+          <p class="mt-1 text-ink-2">The work needs about {{ ((comp - 1) * 100)|round|int }}% more time than planned. Expect overtime and contractor premiums.</p>
+        {% elif comp > 1.0 %}
+          <p class="flex items-center gap-1.5 font-medium text-on">{{ icon("clock", "icon-sm") }}Slightly tight</p>
+          <p class="mt-1 text-ink-2">Little slack: about {{ ((comp - 1) * 100)|round|int }}% more work than the plan allows.</p>
+        {% elif comp > 0.8 %}
+          <p class="flex items-center gap-1.5 font-medium text-under">{{ icon("circle-check", "icon-sm") }}Schedule fits the work</p>
+          <p class="mt-1 text-ink-2">Team size and timeline match the predicted effort.</p>
+        {% else %}
+          <p class="flex items-center gap-1.5 font-medium text-on">{{ icon("users", "icon-sm") }}Team is larger than needed</p>
+          <p class="mt-1 text-ink-2">The work needs about {{ ((1 - comp) * 100)|round|int }}% less capacity than planned. You’ll pay for idle time.</p>
+        {% endif %}
+      </div>
+      <p class="mt-auto pt-4 text-xs text-ink-2">Planned start {{ inputs.start }} · {{ stack.name }}</p>
+    </article>
+  </section>
+
+  {# ------------------------------------------------------------ breakdown + drivers #}
+  <section class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <article class="card" aria-labelledby="bd-title">
+      <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
+        <div>
+          <h2 id="bd-title" class="text-sm font-semibold">Cost breakdown</h2>
+          <p class="mt-0.5 text-xs text-ink-2">How the predicted {{ pred.p50|inr_compact }} splits</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="seg" role="group" aria-label="Break down by">
+            <button type="button" class="seg-btn" aria-pressed="true" data-breakdown="phases">Phase</button>
+            <button type="button" class="seg-btn" aria-pressed="false" data-breakdown="resources">Resource</button>
+          </div>
+          {{ view_toggle("breakdown") }}
+        </div>
+      </header>
+      <div class="px-2 pt-3 pb-3" data-view-panel="breakdown" data-panel="chart">
+        <div class="relative h-[280px]">
+          <div class="skeleton absolute inset-2" data-chart-skeleton></div>
+          <canvas id="breakdown-chart" role="img" aria-label="Horizontal bar chart of cost by phase or resource. Use the Table view for exact values."></canvas>
+        </div>
+      </div>
+      <div class="hidden border-t border-line" data-view-panel="breakdown" data-panel="table">
+        {% for key, rows in [("phases", pred.phases), ("resources", pred.resources)] %}
+        <table class="table-data {{ 'hidden' if key == 'resources' }}" data-breakdown-table="{{ key }}">
+          <caption class="sr-only">Cost by {{ "phase" if key == "phases" else "resource" }}</caption>
+          <thead><tr><th scope="col">{{ "Phase" if key == "phases" else "Resource" }}</th><th scope="col" class="text-right">Cost</th><th scope="col" class="text-right">Share</th></tr></thead>
+          <tbody>{% for r in rows %}<tr><th scope="row" class="h-10 border-b border-line px-3 text-left font-normal">{{ r.name }}</th><td class="num h-10 text-right">{{ r.cost|inr_compact }}</td><td class="num h-10 text-right text-ink-2">{{ (r.share * 100)|pct(1) }}</td></tr>{% endfor %}</tbody>
+        </table>
+        {% endfor %}
+      </div>
+    </article>
+
+    <article class="card" aria-labelledby="drv-title">
+      <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
+        <div>
+          <h2 id="drv-title" class="text-sm font-semibold">What drives the cost</h2>
+          <p class="mt-0.5 text-xs text-ink-2">Effect of each factor on labour cost, compared with a typical 600 function point project</p>
+        </div>
+        {{ view_toggle("drivers") }}
+      </header>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
+        <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-over"></span>Pushes cost up</li>
+        <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-under"></span>Brings cost down</li>
+      </ul>
+      {% set top = pred.drivers[:7] %}
+      <div class="px-2 pt-2 pb-3" data-view-panel="drivers" data-panel="chart">
+        <div class="relative" style="height: {{ [top|length * 34 + 40, 250]|max }}px">
+          <div class="skeleton absolute inset-2" data-chart-skeleton></div>
+          <canvas id="drivers-chart" role="img" aria-label="Diverging bar chart of the top cost drivers. Use the Table view for exact values."></canvas>
+        </div>
+      </div>
+      <div class="hidden border-t border-line" data-view-panel="drivers" data-panel="table">
+        <table class="table-data">
+          <caption class="sr-only">All cost drivers</caption>
+          <thead><tr><th scope="col">Factor</th><th scope="col">This project</th><th scope="col" class="text-right">Effect</th></tr></thead>
+          <tbody>{% for d in pred.drivers %}<tr><th scope="row" class="h-11 border-b border-line px-3 text-left font-normal">{{ d.label }}</th><td class="text-ink-2 whitespace-normal">{{ d.detail }}</td>
+            <td class="num text-right font-medium {{ 'text-over' if d.impact_pct > 0 else 'text-under' }}">{{ d.impact_pct|pct(1, True) }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  {# ------------------------------------------------------------ savings + inputs #}
+  <section class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <article class="card lg:col-span-2" aria-labelledby="tips-title">
+      <header class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <div>
+          <h2 id="tips-title" class="text-sm font-semibold">Ways to bring the cost down</h2>
+          <p class="mt-0.5 text-xs text-ink-2">Biggest savings first. Each one is modelled on its own.</p>
+        </div>
+        <a href="{{ url_for('main.optimizer', id=subject.id) }}" class="btn btn-ghost -mr-2">Try them in the optimizer{{ icon("arrow-right") }}</a>
+      </header>
+      {% if tips %}
+      <ol class="divide-y divide-line border-t border-line">
+        {% for t in tips %}
+        <li class="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div class="flex min-w-0 gap-3">
+            <span class="mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">{{ loop.index }}</span>
+            <div class="min-w-0"><p class="font-medium">{{ t.title }}</p><p class="mt-0.5 text-sm text-ink-2">{{ t.tradeoff }}</p></div>
+          </div>
+          <div class="flex-none pl-9 sm:pl-0 sm:text-right">
+            <p class="num font-semibold text-under">−{{ t.saving|inr_compact }}</p>
+            <p class="text-xs text-ink-2">{{ t.saving_pct }}% saving{% if t.new_overrun_prob is not none %} · {{ (t.new_overrun_prob * 100)|round|int }}% overrun risk{% endif %}</p>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="border-t border-line px-4 py-6 text-sm text-ink-2">This plan is already close to the cheapest configuration the model can find.</p>
+      {% endif %}
+    </article>
+
+    <article class="card" aria-labelledby="inputs-title">
+      <header class="flex items-center justify-between px-4 py-3.5">
+        <h2 id="inputs-title" class="text-sm font-semibold">Inputs used</h2>
+        <a href="{{ url_for('main.new_estimate', **{'from': subject.id}) }}" class="btn btn-ghost -mr-2 h-8 px-2 text-xs">{{ icon("pencil", "icon-sm") }}Edit</a>
+      </header>
+      <dl class="divide-y divide-line border-t border-line text-sm">
+        {% set rows = [
+          ("Size", (inputs.function_points|group_indian) ~ " function points" ~ ((" (" ~ ("%g"|format(inputs.kloc)) ~ " KLOC)") if inputs.kloc else "")),
+          ("Tech stack", subject.tech_stack_text or stack.name),
+          ("Team", inputs.team_size ~ " people, " ~ ("%g"|format(inputs.dev_experience)) ~ " yrs avg experience"),
+          ("Duration", inputs.duration_months ~ " months"),
+          ("Complexity", inputs.complexity ~ " · " ~ complexity_label),
+          ("Requirements volatility", volatility_label ~ " (~" ~ (inputs.volatility * 100)|round|int ~ "%)"),
+          ("Integrations", inputs.integrations),
+          ("Cost per person-month", inputs.blended_rate|inr),
+          ("Budget", inputs.budget|inr if inputs.budget else "Not set"),
+        ] %}
+        {% for k, v in rows %}
+        <div class="flex justify-between gap-4 px-4 py-2"><dt class="text-ink-2">{{ k }}</dt><dd class="num text-right font-medium">{{ v }}</dd></div>
+        {% endfor %}
+      </dl>
+    </article>
+  </section>
+
+  <script type="application/json" id="prediction-data">{{ {
+    "phases": pred.phases, "resources": pred.resources, "drivers": top,
+    "dist": dist, "budget": budget, "p50": pred.p50
+  }|tojson }}</script>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+  {% if pred and not loading_preview %}
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/prediction.js') }}"></script>
+  {% endif %}
+{% endblock %}

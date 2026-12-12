@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, page_header %}
+{% set page_title = "New estimate" %}
+
+{# Error text under a field; always present so JS can fill it. #}
+{% macro err(name) -%}
+<p id="err-{{ name }}" class="field-error" role="alert">{% if errors[name] %}{{ icon("circle-alert", "icon-sm mt-px") }}{{ errors[name] }}{% endif %}</p>
+{%- endmacro %}
+{% macro invalid(name) %}{% if errors[name] %}aria-invalid="true"{% endif %}{% endmacro %}
+
+{% block content %}
+<div class="mx-auto max-w-[1200px]">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    {{ page_header("New estimate", "Describe the project. The model predicts its cost, range and overrun risk.") }}
+  </div>
+
+  {% set steps = ["Project basics", "Size & scope", "Team & schedule", "Review"] %}
+
+  <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div class="min-w-0">
+      {# ---------------------------------------------------- stepper #}
+      <nav aria-label="Estimate steps" class="card px-4 py-3">
+        <ol class="flex items-center gap-2 overflow-x-auto" data-stepper>
+          {% for s in steps %}
+          <li class="flex flex-none items-center gap-2">
+            <button type="button" class="flex items-center gap-2 rounded-(--radius-control) py-1 pr-2 text-sm disabled:cursor-not-allowed" data-goto="{{ loop.index }}" {% if loop.index > step %}disabled{% endif %}>
+              <span class="step-dot" data-dot></span>
+              <span class="hidden font-medium sm:inline" data-step-label>{{ s }}</span>
+            </button>
+            {% if not loop.last %}<span class="h-px w-6 bg-line-strong sm:w-10" aria-hidden="true"></span>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        <p class="mt-1 text-xs text-ink-2 sm:hidden" data-step-mobile></p>
+      </nav>
+
+      {% if errors %}
+      <div class="mt-4 flex items-start gap-2 rounded-(--radius-control) border border-over-line bg-over-soft px-3 py-2.5 text-sm text-over" role="alert" tabindex="-1" data-error-summary>
+        {{ icon("circle-alert", "icon mt-0.5") }}
+        <p><span class="font-medium">{{ errors|length }} field{{ "s" if errors|length > 1 }} need{{ "" if errors|length > 1 else "s" }} attention.</span> Fix the highlighted fields and submit again.</p>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('main.new_estimate') }}" class="card mt-4" novalidate data-estimate-form data-start-step="{{ step }}" data-quick-url="{{ url_for('main.api_quick_estimate') }}">
+        <input type="hidden" name="source" value="{{ values.source }}">
+
+        {# ================================================== step 1 #}
+        <fieldset class="p-4 sm:p-6" data-step="1">
+          <legend class="sr-only">Step 1: Project basics</legend>
+          <h2 class="text-base font-semibold">Project basics</h2>
+          <p class="mt-0.5 text-sm text-ink-2">What is being built, and for whom.</p>
+
+          <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+              <label for="name" class="field-label">Project name</label>
+              <input id="name" name="name" type="text" class="input mt-1.5" value="{{ values.name }}" maxlength="80" autocomplete="off" required aria-describedby="err-name" {{ invalid("name") }}>
+              {{ err("name") }}
+            </div>
+
+            <div>
+              <label for="domain" class="field-label">Domain</label>
+              <select id="domain" name="domain" class="select mt-1.5 h-10 w-full" required aria-describedby="help-domain err-domain" {{ invalid("domain") }}>
+                <option value="">Choose a domain</option>
+                {% for d in domains %}<option {% if values.domain == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+              </select>
+              <p id="help-domain" class="field-help">Regulated domains (banking, healthcare) carry compliance overhead.</p>
+              {{ err("domain") }}
+            </div>
+
+            <div>
+              <label for="stack" class="field-label">Main tech stack</label>
+              <select id="stack" name="stack" class="select mt-1.5 h-10 w-full" required aria-describedby="help-stack err-stack" {{ invalid("stack") }}>
+                <option value="">Choose a stack</option>
+                {% for s in stacks %}<option value="{{ s.key }}" data-loc-per-fp="{{ s.loc_per_fp }}" {% if values.stack == s.key %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+              </select>
+              <p id="help-stack" class="field-help">Affects productivity, licence costs and the KLOC conversion.</p>
+              {{ err("stack") }}
+            </div>
+
+            <fieldset class="sm:col-span-2" aria-describedby="err-methodology">
+              <legend class="field-label">Delivery methodology</legend>
+              <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {% set mhelp = {"Agile": "Short sprints, scope flexes", "Hybrid": "Fixed phases, agile build", "Waterfall": "Sequential, signed-off phases"} %}
+                {% for m in methodologies %}
+                <label class="choice">
+                  <input type="radio" name="methodology" value="{{ m }}" {% if values.methodology == m %}checked{% endif %}>
+                  <span class="choice-title">{{ m }}</span><span class="choice-help">{{ mhelp[m] }}</span>
+                </label>
+                {% endfor %}
+              </div>
+              {{ err("methodology") }}
+            </fieldset>
+
+            <div>
+              <label for="start" class="field-label">Planned start</label>
+              <input id="start" name="start" type="month" class="input mt-1.5" value="{{ values.start }}" required aria-describedby="err-start" {{ invalid("start") }}>
+              {{ err("start") }}
+            </div>
+
+            <div>
+              <label for="budget" class="field-label">Approved budget <span class="optional">Optional</span></label>
+              <div class="input-affix mt-1.5">
+                <span class="affix left-3">₹</span>
+                <input id="budget" name="budget" type="text" inputmode="numeric" class="input pl-7" value="{{ values.budget }}" placeholder="e.g. 2,50,00,000" autocomplete="off" aria-describedby="help-budget err-budget" {{ invalid("budget") }} data-inr-hint="budget-hint">
+              </div>
+              <p id="help-budget" class="field-help">Add it to see the probability of going over. <span id="budget-hint" class="num font-medium text-ink"></span></p>
+              {{ err("budget") }}
+            </div>
+          </div>
+        </fieldset>
+
+        {# ================================================== step 2 #}
+        <fieldset class="border-t border-line p-4 sm:p-6" data-step="2">
+          <legend class="sr-only">Step 2: Size and scope</legend>
+          <h2 class="text-base font-semibold">Size &amp; scope</h2>
+          <p class="mt-0.5 text-sm text-ink-2">How much software, and how settled the requirements are.</p>
+
+          <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <fieldset class="sm:col-span-2">
+              <legend class="field-label">How do you want to size it?</legend>
+              <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label class="choice">
+                  <input type="radio" name="sizing_method" value="fp" {% if values.sizing_method != "kloc" %}checked{% endif %}>
+                  <span class="choice-title">Function points</span><span class="choice-help">Best when you have a feature list or spec</span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="sizing_method" value="kloc" {% if values.sizing_method == "kloc" %}checked{% endif %}>
+                  <span class="choice-title">KLOC</span><span class="choice-help">Best when you know a similar system’s codebase</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div data-size="fp" {% if values.sizing_method == "kloc" %}hidden{% endif %}>
+              <label for="function_points" class="field-label">Function points</label>
+              <input id="function_points" name="function_points" type="text" inputmode="numeric" class="input mt-1.5" value="{{ values.function_points }}" placeholder="e.g. 800" autocomplete="off" aria-describedby="help-fp err-function_points" {{ invalid("function_points") }}>
+              <p id="help-fp" class="field-help">A standard measure of what the software does for users: its inputs, outputs, queries, files and interfaces. A typical business app is 300–1,500.</p>
+              {{ err("function_points") }}
+            </div>
+
+            <div data-size="kloc" {% if values.sizing_method != "kloc" %}hidden{% endif %}>
+              <label for="kloc" class="field-label">KLOC</label>
+              <input id="kloc" name="kloc" type="text" inputmode="decimal" class="input mt-1.5" value="{{ values.kloc }}" placeholder="e.g. 45" autocomplete="off" aria-describedby="help-kloc err-kloc" {{ invalid("kloc") }}>
+              <p id="help-kloc" class="field-help">Thousands of lines of code expected at completion, excluding tests and generated code. 45 KLOC = 45,000 lines. <span id="kloc-hint" class="font-medium text-ink"></span></p>
+              {{ err("kloc") }}
+            </div>
+
+            <div>
+              <label for="integrations" class="field-label">External integrations</label>
+              <input id="integrations" name="integrations" type="number" min="0" max="50" step="1" class="input mt-1.5" value="{{ values.integrations }}" aria-describedby="help-int err-integrations" {{ invalid("integrations") }}>
+              <p id="help-int" class="field-help">Other systems to connect to: payment gateways, ERPs, UIDAI, GSTN and so on.</p>
+              {{ err("integrations") }}
+            </div>
+
+            <fieldset class="sm:col-span-2" aria-describedby="err-volatility">
+              <legend class="field-label">Requirements volatility</legend>
+              <p class="field-help !mt-0.5">How much of the scope is likely to change after kickoff.</p>
+              <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                {% for v in volatility_levels %}
+                <label class="choice">
+                  <input type="radio" name="volatility" value="{{ v.key }}" {% if values.volatility == v.key %}checked{% endif %}>
+                  <span class="choice-title">{{ v.label }} <span class="num font-normal text-ink-2">· ~{{ (v.share * 100)|int }}%</span></span>
+                  <span class="choice-help">{{ v.help }}</span>
+                </label>
+                {% endfor %}
+              </div>
+              {{ err("volatility") }}
+            </fieldset>
+          </div>
+        </fieldset>
+
+        {# ================================================== step 3 #}
+        <fieldset class="border-t border-line p-4 sm:p-6" data-step="3">
+          <legend class="sr-only">Step 3: Team and schedule</legend>
+          <h2 class="text-base font-semibold">Team &amp; schedule</h2>
+          <p class="mt-0.5 text-sm text-ink-2">Who is building it, and by when.</p>
+
+          <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <div>
+              <label for="team_size" class="field-label">Team size</label>
+              <div class="input-affix mt-1.5">
+                <input id="team_size" name="team_size" type="number" min="1" max="200" step="1" class="input pr-16" value="{{ values.team_size }}" placeholder="e.g. 10" aria-describedby="help-team err-team_size" {{ invalid("team_size") }}>
+                <span class="affix right-3">people</span>
+              </div>
+              <p id="help-team" class="field-help">Full-time equivalents across dev, QA, BA, design and DevOps.</p>
+              {{ err("team_size") }}
+            </div>
+            <div>
+              <label for="duration_months" class="field-label">Planned duration</label>
+              <div class="input-affix mt-1.5">
+                <input id="duration_months" name="duration_months" type="number" min="1" max="60" step="1" class="input pr-20" value="{{ values.duration_months }}" placeholder="e.g. 9" aria-describedby="help-dur err-duration_months" {{ invalid("duration_months") }}>
+                <span class="affix right-3">months</span>
+              </div>
+              <p id="help-dur" class="field-help">From kickoff to go-live.</p>
+              {{ err("duration_months") }}
+            </div>
+            <div>
+              <label for="dev_experience" class="field-label">Average experience</label>
+              <div class="input-affix mt-1.5">
+                <input id="dev_experience" name="dev_experience" type="number" min="0" max="30" step="0.5" class="input pr-16" value="{{ values.dev_experience }}" aria-describedby="help-exp err-dev_experience" {{ invalid("dev_experience") }}>
+                <span class="affix right-3">years</span>
+              </div>
+              <p id="help-exp" class="field-help">Mean years of professional experience on the team.</p>
+              {{ err("dev_experience") }}
+            </div>
+
+            <fieldset class="sm:col-span-3" aria-describedby="err-complexity">
+              <legend class="field-label">Technical complexity</legend>
+              <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-5">
+                {% for c in complexity_levels %}
+                <label class="choice">
+                  <input type="radio" name="complexity" value="{{ c.value }}" {% if values.complexity == c.value|string %}checked{% endif %}>
+                  <span class="choice-title"><span class="num text-ink-2">{{ c.value }}</span> · {{ c.label }}</span>
+                  <span class="choice-help">{{ c.help }}</span>
+                </label>
+                {% endfor %}
+              </div>
+              {{ err("complexity") }}
+            </fieldset>
+
+            <div class="sm:col-span-2">
+              <label for="blended_rate" class="field-label">Blended cost per person-month</label>
+              <div class="input-affix mt-1.5 max-w-xs">
+                <span class="affix left-3">₹</span>
+                <input id="blended_rate" name="blended_rate" type="text" inputmode="numeric" class="input pl-7" value="{{ values.blended_rate }}" autocomplete="off" aria-describedby="help-rate err-blended_rate" {{ invalid("blended_rate") }} data-inr-hint="rate-hint">
+              </div>
+              <p id="help-rate" class="field-help">Fully loaded monthly cost of one team member, averaged across roles (salary, benefits, overheads). Default ₹{{ default_rate|group_indian }}. <span id="rate-hint" class="num font-medium text-ink"></span></p>
+              {{ err("blended_rate") }}
+            </div>
+          </div>
+        </fieldset>
+
+        {# ================================================== step 4 #}
+        <fieldset class="border-t border-line p-4 sm:p-6" data-step="4" data-js-only hidden>
+          <legend class="sr-only">Step 4: Review</legend>
+          <h2 class="text-base font-semibold">Review</h2>
+          <p class="mt-0.5 text-sm text-ink-2">Check the inputs, then run the prediction.</p>
+          <div class="mt-4 space-y-4" data-review></div>
+        </fieldset>
+
+        {# ================================================== actions #}
+        <div class="flex items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-6">
+          <button type="button" class="btn btn-ghost" data-back hidden>{{ icon("arrow-left") }}Back</button>
+          <div class="ml-auto flex items-center gap-2">
+            <span class="hidden text-xs text-ink-2 sm:inline" data-step-count></span>
+            <button type="button" class="btn btn-primary" data-next hidden>Continue{{ icon("arrow-right") }}</button>
+            <button type="submit" class="btn btn-primary" data-submit>
+              <span data-submit-idle class="inline-flex items-center gap-2">{{ icon("calculator") }}Run prediction</span>
+              <span data-submit-busy class="hidden items-center gap-2">{{ icon("loader-circle", "icon spinner") }}Calculating…</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    {# ---------------------------------------------------- live preview #}
+    <aside class="lg:sticky lg:top-20 lg:self-start" aria-labelledby="preview-title">
+      <div class="card p-4" data-preview aria-live="polite">
+        <div class="flex items-center justify-between">
+          <h2 id="preview-title" class="text-sm font-semibold">Preliminary estimate</h2>
+          <span class="hidden text-ink-3" data-preview-busy>{{ icon("loader-circle", "icon spinner") }}</span>
+        </div>
+        <div data-preview-empty>
+          <p class="mt-2 text-sm text-ink-2">Fill in the domain, stack, size, team and duration to see a cost range here. It updates as you type.</p>
+          <ul class="mt-3 space-y-1.5 text-xs text-ink-2" data-preview-missing></ul>
+        </div>
+        <div class="hidden" data-preview-ready>
+          <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight" data-preview-p50>—</p>
+          <p class="text-xs text-ink-2">Most likely cost (P50)</p>
+          <div class="mt-4">
+            <div class="relative h-2 rounded-full bg-surface-2">
+              <div class="absolute inset-y-0 rounded-full bg-accent/25" data-preview-band></div>
+              <div class="absolute top-1/2 h-3.5 w-0.5 -translate-y-1/2 rounded bg-accent" data-preview-mark></div>
+            </div>
+            <div class="mt-1.5 flex justify-between text-xs text-ink-2"><span class="num" data-preview-p10></span><span class="num" data-preview-p90></span></div>
+            <p class="mt-1 text-xs text-ink-2">80% confidence range</p>
+          </div>
+          <p class="mt-4 hidden border-t border-line pt-3 text-sm" data-preview-risk></p>
+        </div>
+        <p class="mt-3 hidden text-xs text-over" data-preview-error>Preview is unavailable right now. You can still run the prediction.</p>
+      </div>
+      <p class="mt-3 px-1 text-xs text-ink-2">Uses cost model v{{ model_meta.version }}, trained on {{ model_meta.trained_on }} completed projects. The full result adds the breakdown, cost drivers and savings ideas.</p>
+    </aside>
+  </div>
+</div>
+
+<script type="application/json" id="estimate-meta">{{ meta|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/estimate.js') }}"></script>
+{% endblock %}

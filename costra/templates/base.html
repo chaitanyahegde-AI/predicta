@@ -32,7 +32,7 @@
       </div>
       <nav class="flex-1 space-y-0.5 overflow-y-auto p-2 xl:p-3">
         {% for item in nav_items %}
-          {% set current = request.endpoint == item.endpoint %}
+          {% set current = request.endpoint == item.endpoint or request.endpoint in (item.also or []) %}
           <a href="{{ url_for(item.endpoint) }}" class="nav-link md:justify-center xl:justify-start"
              {% if current %}aria-current="page"{% endif %} title="{{ item.label }}">
             {{ icon(item.icon) }}<span class="md:sr-only xl:not-sr-only">{{ item.label }}</span>
@@ -40,8 +40,8 @@
         {% endfor %}
       </nav>
       <div class="hidden border-t border-line p-4 text-xs text-ink-2 xl:block">
-        <p class="font-medium text-ink">Cost model v2.3</p>
-        <p class="mt-0.5">Trained on 412 completed projects</p>
+        <p class="font-medium text-ink">Cost model v{{ model_meta.version }}</p>
+        <p class="mt-0.5">Trained on {{ model_meta.trained_on }} completed projects</p>
         <p class="mt-0.5">Data as of {{ as_of.day }} {{ as_of.strftime('%b %Y') }}</p>
       </div>
     </aside>
@@ -76,7 +76,7 @@
   {# ------------------------------------------------ mobile bottom navigation (5 items max) #}
   <nav class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary">
     {% for item in nav_items if item.endpoint != "main.prediction" %}
-      {% set current = request.endpoint == item.endpoint %}
+      {% set current = request.endpoint == item.endpoint or request.endpoint in (item.also or []) %}
       <a href="{{ url_for(item.endpoint) }}" {% if current %}aria-current="page"{% endif %}
          class="flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium {{ 'text-accent' if current else 'text-ink-2' }}">
         {{ icon(item.icon, "h-5 w-5") }}<span>{{ item.short or item.label }}</span>

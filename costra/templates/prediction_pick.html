@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, page_header %}
+{% block content %}
+<div class="mx-auto max-w-[960px]">
+  {{ page_header("Prediction result", "Choose an estimate or an active project to see its full prediction.") }}
+
+  {% if missing %}
+  <div class="mt-4 flex items-start gap-2 rounded-(--radius-control) border border-on-line bg-on-soft px-3 py-2.5 text-sm text-on" role="alert">
+    {{ icon("triangle-alert", "icon mt-0.5") }}<p>No project or estimate called <span class="font-mono">{{ missing }}</span> was found.</p>
+  </div>
+  {% endif %}
+
+  {% set estimates = choices|selectattr("kind", "equalto", "estimate")|list %}
+  {% set projects = choices|selectattr("kind", "equalto", "project")|list %}
+
+  <section class="card mt-5" aria-labelledby="est-title">
+    <header class="flex items-center justify-between px-4 py-3.5">
+      <h2 id="est-title" class="text-sm font-semibold">Your estimates</h2>
+      <a href="{{ url_for('main.new_estimate') }}" class="btn btn-primary">{{ icon("plus") }}New estimate</a>
+    </header>
+    {% if estimates %}
+    <ul class="divide-y divide-line border-t border-line">
+      {% for c in estimates %}
+      <li><a href="{{ url_for('main.prediction_detail', subject_id=c.id) }}" class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-2">
+        <span><span class="font-medium">{{ c.name }}</span> <span class="ml-2 font-mono text-[11px] text-ink-2">{{ c.id }}</span></span>{{ icon("chevron-right", "icon text-ink-3") }}</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="border-t border-line px-4 py-8 text-center">
+      <p class="font-medium">No estimates yet</p>
+      <p class="mt-1 text-sm text-ink-2">Run your first estimate and its result will be listed here.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card mt-4" aria-labelledby="proj-title">
+    <header class="px-4 py-3.5"><h2 id="proj-title" class="text-sm font-semibold">Active projects</h2></header>
+    <ul class="divide-y divide-line border-t border-line">
+      {% for c in projects %}
+      <li><a href="{{ url_for('main.prediction_detail', subject_id=c.id) }}" class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-2">
+        <span><span class="font-medium">{{ c.name }}</span> <span class="ml-2 font-mono text-[11px] text-ink-2">{{ c.id }}</span></span>{{ icon("chevron-right", "icon text-ink-3") }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

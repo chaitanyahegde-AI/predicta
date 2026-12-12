@@ -144,3 +144,147 @@ PREVIOUS_KPIS = {
     "variance_pct": 5.7,
     "at_risk": 4,
 }
+
+
+# =============================================================================
+# Estimation inputs: options offered by the New estimate form
+# =============================================================================
+
+# Tech stacks. loc_per_fp converts KLOC to function points; productivity is a
+# multiplier on effort (lower = faster to build); licence_per_month is INR.
+TECH_STACKS = [
+    {"key": "java", "name": "Java / Spring Boot", "loc_per_fp": 53, "productivity": 1.00, "licence_per_month": 40_000},
+    {"key": "dotnet", "name": ".NET / C#", "loc_per_fp": 54, "productivity": 0.98, "licence_per_month": 65_000},
+    {"key": "python", "name": "Python (Django / FastAPI)", "loc_per_fp": 38, "productivity": 0.92, "licence_per_month": 25_000},
+    {"key": "node", "name": "Node.js + React / Angular", "loc_per_fp": 47, "productivity": 0.94, "licence_per_month": 25_000},
+    {"key": "go", "name": "Go / Kotlin microservices", "loc_per_fp": 45, "productivity": 1.03, "licence_per_month": 30_000},
+    {"key": "mobile", "name": "Mobile (Flutter / React Native)", "loc_per_fp": 45, "productivity": 0.96, "licence_per_month": 20_000},
+    {"key": "data", "name": "Data platform (Spark / Databricks)", "loc_per_fp": 30, "productivity": 1.06, "licence_per_month": 1_20_000},
+    {"key": "sap", "name": "SAP / ERP customisation", "loc_per_fp": 60, "productivity": 1.18, "licence_per_month": 2_40_000},
+    {"key": "lowcode", "name": "Low-code (Salesforce / Power Apps)", "loc_per_fp": 20, "productivity": 0.80, "licence_per_month": 1_60_000},
+]
+
+# Requirements volatility: expected share of requirements that change after kickoff.
+VOLATILITY_LEVELS = [
+    {"key": "low", "label": "Low", "share": 0.10, "help": "Signed-off spec, regulatory or migration work"},
+    {"key": "medium", "label": "Medium", "share": 0.20, "help": "Typical product work with a clear backlog"},
+    {"key": "high", "label": "High", "share": 0.35, "help": "New product, stakeholders still deciding"},
+    {"key": "very_high", "label": "Very high", "share": 0.50, "help": "Exploratory, scope expected to move a lot"},
+]
+
+COMPLEXITY_LEVELS = [
+    {"value": 1, "label": "Routine", "help": "CRUD screens, well-known patterns"},
+    {"value": 2, "label": "Simple", "help": "Some business rules, few edge cases"},
+    {"value": 3, "label": "Moderate", "help": "Workflows, reporting, a few integrations"},
+    {"value": 4, "label": "Complex", "help": "Real-time, high volume or strict compliance"},
+    {"value": 5, "label": "Novel", "help": "New algorithms, unproven tech, safety critical"},
+]
+
+DEFAULT_BLENDED_RATE = 2_20_000   # INR per person-month, fully loaded
+
+# =============================================================================
+# Cost model parameters (the mock stand-in for the trained model)
+# =============================================================================
+MODEL = {
+    "version": "2.3",
+    "trained_on": 412,
+    "trained_date": "2026-11-30",
+    # effort (person-months) = a * function_points ** b * multipliers
+    "a": 0.0776,
+    "b_base": 1.05,
+    "b_per_complexity": 0.012,
+    "complexity": {1: 0.78, 2: 0.89, 3: 1.00, 4: 1.17, 5: 1.38},
+    "methodology": {"Agile": 0.97, "Hybrid": 1.00, "Waterfall": 1.06},
+    "domain": {"Banking & fintech": 1.08, "Healthcare": 1.10, "Retail": 0.97,
+               "Logistics": 1.00, "Public sector": 1.05, "Internal IT": 0.93},
+    # Reference project used to explain cost drivers.
+    "reference": {"function_points": 600, "complexity": 3, "dev_experience": 5.0, "methodology": "Hybrid",
+                  "volatility": 0.20, "integrations": 3, "team_size": 6, "blended_rate": DEFAULT_BLENDED_RATE},
+    "infra_base_per_month": 35_000,
+    "infra_per_person_month": 4_000,
+    "pm_overhead": 0.10,
+}
+
+# Phase split of total cost, by methodology (shares sum to 1).
+PHASE_SPLIT = {
+    "Agile": {"Discovery": 0.06, "Design": 0.10, "Build": 0.52, "Testing": 0.22, "Deployment": 0.10},
+    "Hybrid": {"Discovery": 0.07, "Design": 0.12, "Build": 0.47, "Testing": 0.24, "Deployment": 0.10},
+    "Waterfall": {"Discovery": 0.08, "Design": 0.15, "Build": 0.42, "Testing": 0.25, "Deployment": 0.10},
+}
+
+# Split of labour cost by role at moderate complexity.
+ROLE_SPLIT = {"Developers": 0.58, "Quality assurance": 0.17, "Business analysis": 0.10,
+              "Design & UX": 0.08, "DevOps": 0.07}
+
+# Model inputs for portfolio projects that the dashboard rows link to.
+PROJECT_MODEL_INPUTS = {
+    "PRJ-2041": {"stack": "java", "volatility": 0.20, "integrations": 9},
+    "PRJ-2044": {"stack": "dotnet", "volatility": 0.20, "integrations": 5},
+    "PRJ-2047": {"stack": "go", "volatility": 0.10, "integrations": 4},
+    "PRJ-2052": {"stack": "python", "volatility": 0.35, "integrations": 3},
+    "PRJ-2055": {"stack": "java", "volatility": 0.10, "integrations": 7},
+    "PRJ-2058": {"stack": "mobile", "volatility": 0.20, "integrations": 2},
+    "PRJ-2061": {"stack": "go", "volatility": 0.20, "integrations": 6},
+    "PRJ-2063": {"stack": "java", "volatility": 0.20, "integrations": 5},
+    "PRJ-2066": {"stack": "sap", "volatility": 0.10, "integrations": 2},
+    "PRJ-2069": {"stack": "mobile", "volatility": 0.35, "integrations": 3},
+    "PRJ-2072": {"stack": "java", "volatility": 0.35, "integrations": 4},
+    "PRJ-2075": {"stack": "data", "volatility": 0.20, "integrations": 6},
+}
+
+# =============================================================================
+# Model insights: candidate models evaluated on the same held-out test set
+# =============================================================================
+TEST_SET = {"size": 83, "seed": 20261130, "split": "80 / 20 train-test, stratified by domain"}
+
+# noise = log-scale spread of predictions around actuals; bias = systematic tilt.
+MODEL_CANDIDATES = [
+    {"key": "linear", "name": "Linear regression", "noise": 0.215, "bias": 0.0, "shrink": 0.18,
+     "train_seconds": 0.4, "notes": "Log-linear on size and multipliers. Interpretable, misses interactions."},
+    {"key": "forest", "name": "Random forest", "noise": 0.135, "bias": 0.0, "shrink": 0.08,
+     "train_seconds": 6.8, "notes": "500 trees. Handles interactions; less precise at the extremes."},
+    {"key": "xgboost", "name": "XGBoost", "noise": 0.105, "bias": 0.0, "shrink": 0.03,
+     "train_seconds": 11.2, "notes": "Gradient-boosted trees, tuned with 5-fold CV. In production.", "production": True},
+    {"key": "cocomo", "name": "COCOMO II (baseline)", "noise": 0.27, "bias": -0.08, "shrink": 0.0,
+     "train_seconds": 0.0, "notes": "Industry formula with default calibration. Reference only."},
+]
+
+# Share of total gain per feature in the production model.
+FEATURE_IMPORTANCE = [
+    ("Function points / KLOC", 0.31), ("Team size", 0.14), ("Planned duration", 0.12),
+    ("Complexity", 0.11), ("Requirements volatility", 0.09), ("Developer experience", 0.08),
+    ("Integrations", 0.06), ("Tech stack", 0.04), ("Domain", 0.03), ("Methodology", 0.02),
+]
+
+# =============================================================================
+# Completed projects (history). Fixed list, so the history table is stable.
+#   (id, name, domain, owner, methodology, budget, final_cost, predicted_at_start, completed)
+# =============================================================================
+COMPLETED_PROJECTS = [
+    ("PRJ-1902", "Branch banking CRM", "Banking & fintech", "Priya Nair", "Agile", 31_200_000, 33_900_000, 32_800_000, "2024-03-28"),
+    ("PRJ-1907", "Pharmacy inventory sync", "Healthcare", "Arjun Mehta", "Hybrid", 12_400_000, 11_800_000, 12_100_000, "2024-05-14"),
+    ("PRJ-1911", "Credit card rewards engine", "Banking & fintech", "Farhan Qureshi", "Agile", 22_600_000, 26_300_000, 25_200_000, "2024-06-30"),
+    ("PRJ-1915", "Courier route planner", "Logistics", "Rohan Kulkarni", "Agile", 9_800_000, 9_300_000, 9_500_000, "2024-07-19"),
+    ("PRJ-1918", "Hospital OPD scheduling", "Healthcare", "Sneha Reddy", "Waterfall", 18_900_000, 22_700_000, 21_400_000, "2024-08-31"),
+    ("PRJ-1922", "Seller payouts dashboard", "Retail", "Vikram Singh", "Agile", 6_200_000, 6_000_000, 6_300_000, "2024-09-12"),
+    ("PRJ-1925", "Property tax e-filing", "Public sector", "Lakshmi Menon", "Waterfall", 27_500_000, 31_800_000, 30_100_000, "2024-10-30"),
+    ("PRJ-1929", "Employee self-service app", "Internal IT", "Meera Joshi", "Hybrid", 8_400_000, 8_100_000, 8_000_000, "2024-11-22"),
+    ("PRJ-1933", "Mutual fund KYC revamp", "Banking & fintech", "Kavya Iyer", "Agile", 14_700_000, 14_400_000, 15_000_000, "2024-12-18"),
+    ("PRJ-1936", "Cold chain monitoring", "Logistics", "Ananya Das", "Hybrid", 16_300_000, 18_100_000, 17_600_000, "2025-01-31"),
+    ("PRJ-1940", "Lab results portal", "Healthcare", "Arjun Mehta", "Agile", 10_900_000, 10_400_000, 10_700_000, "2025-02-27"),
+    ("PRJ-1943", "Omnichannel returns", "Retail", "Siddharth Rao", "Agile", 13_600_000, 15_900_000, 15_100_000, "2025-03-31"),
+    ("PRJ-1947", "Treasury risk reporting", "Banking & fintech", "Priya Nair", "Waterfall", 24_800_000, 24_200_000, 24_900_000, "2025-04-25"),
+    ("PRJ-1950", "Ration card digitisation", "Public sector", "Lakshmi Menon", "Waterfall", 35_400_000, 41_200_000, 38_900_000, "2025-05-30"),
+    ("PRJ-1954", "IT asset tracker", "Internal IT", "Nikhil Bhat", "Agile", 4_600_000, 4_300_000, 4_500_000, "2025-06-13"),
+    ("PRJ-1957", "Insurance claims OCR", "Healthcare", "Sneha Reddy", "Hybrid", 19_700_000, 21_000_000, 20_600_000, "2025-07-31"),
+    ("PRJ-1961", "Fleet fuel analytics", "Logistics", "Rohan Kulkarni", "Agile", 7_900_000, 7_600_000, 7_700_000, "2025-08-22"),
+    ("PRJ-1964", "Merchant QR onboarding", "Banking & fintech", "Farhan Qureshi", "Agile", 11_300_000, 11_900_000, 11_700_000, "2025-09-26"),
+    ("PRJ-1968", "Store planogram tool", "Retail", "Vikram Singh", "Hybrid", 9_200_000, 8_700_000, 9_000_000, "2025-10-31"),
+    ("PRJ-1971", "Scholarship disbursal portal", "Public sector", "Lakshmi Menon", "Hybrid", 21_800_000, 23_400_000, 22_900_000, "2025-11-28"),
+    ("PRJ-1975", "Telemedicine video consult", "Healthcare", "Arjun Mehta", "Agile", 15_100_000, 14_600_000, 15_300_000, "2025-12-19"),
+    ("PRJ-1978", "Finance close automation", "Internal IT", "Meera Joshi", "Waterfall", 12_800_000, 13_900_000, 13_600_000, "2026-01-30"),
+    ("PRJ-1982", "Last-mile proof of delivery", "Logistics", "Ananya Das", "Agile", 8_800_000, 8_500_000, 8_600_000, "2026-03-27"),
+    ("PRJ-1985", "Gold loan origination", "Banking & fintech", "Kavya Iyer", "Hybrid", 17_500_000, 19_800_000, 19_100_000, "2026-05-29"),
+    ("PRJ-1989", "Loyalty points ledger", "Retail", "Siddharth Rao", "Agile", 7_300_000, 7_100_000, 7_200_000, "2026-07-31"),
+    ("PRJ-1993", "Vendor invoice portal", "Internal IT", "Nikhil Bhat", "Agile", 6_700_000, 6_900_000, 6_800_000, "2026-09-25"),
+]

@@ -175,12 +175,45 @@
   .meter { @apply h-1.5 w-16 overflow-hidden rounded-full bg-surface-2; }
   .meter > span { @apply block h-full rounded-full; }
 
+
+  /* ---------- form controls */
+  .input {
+    @apply h-10 w-full rounded-(--radius-control) border border-line-strong bg-surface px-3 text-sm text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3;
+  }
+  .input[aria-invalid="true"], .select[aria-invalid="true"] { @apply border-over; }
+  .input-affix { @apply relative; }
+  .input-affix > .affix { @apply pointer-events-none absolute top-1/2 -translate-y-1/2 text-sm text-ink-3; }
+  .field-label { @apply block text-sm font-medium text-ink; }
+  .field-help { @apply mt-1 text-xs text-ink-2; }
+  .field-error { @apply mt-1 flex items-start gap-1 text-xs font-medium text-over; }
+  .field-error:empty { display: none; }
+  .optional { @apply ml-1 text-xs font-normal text-ink-3; }
+
+  .choice {
+    @apply relative flex cursor-pointer flex-col gap-0.5 rounded-(--radius-control) border border-line-strong bg-surface px-3 py-2.5 transition-colors hover:border-ink-3;
+  }
+  .choice:has(input:checked) { @apply border-accent bg-accent-soft; box-shadow: inset 0 0 0 1px var(--c-accent); }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+  .choice input { @apply sr-only; }
+  .choice-title { @apply text-sm font-medium text-ink; }
+  .choice-help { @apply text-xs text-ink-2; }
+
+  .step-dot { @apply grid h-7 w-7 flex-none place-items-center rounded-full border text-xs font-semibold; }
+
+  details.help > summary { @apply inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent hover:underline; }
+  details.help > summary::-webkit-details-marker { display: none; }
+
+  input[type="range"] { accent-color: var(--c-accent); }
+
+  .spinner { animation: spin 0.9s linear infinite; }
+
   .tooltip-panel {
     @apply pointer-events-none absolute z-20 min-w-44 rounded-(--radius-control) border border-line bg-surface px-3 py-2 text-xs shadow-sm;
   }
 }
 
 @keyframes pulse { 50% { opacity: 0.55; } }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

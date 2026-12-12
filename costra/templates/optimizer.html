@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, page_header, view_toggle %}
+
+{% block content %}
+<div class="mx-auto max-w-[1440px]">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    {{ page_header("Optimizer", "Change team, timeline and scope to see the predicted cost update, then try the savings ideas.") }}
+    <form method="get" action="{{ url_for('main.optimizer') }}" class="flex items-end gap-2" data-autosubmit>
+      <div class="flex flex-col gap-1">
+        <label for="opt-subject" class="label">Project or estimate</label>
+        <select id="opt-subject" name="id" class="select min-w-64 max-w-80">
+          {% set ests = choices|selectattr("kind", "equalto", "estimate")|list %}
+          {% if ests %}<optgroup label="Your estimates">{% for c in ests %}<option value="{{ c.id }}" {% if c.id == subject.id %}selected{% endif %}>{{ c.name }} · {{ c.id }}</option>{% endfor %}</optgroup>{% endif %}
+          <optgroup label="Active projects">{% for c in choices if c.kind == "project" %}<option value="{{ c.id }}" {% if c.id == subject.id %}selected{% endif %}>{{ c.name }} · {{ c.id }}</option>{% endfor %}</optgroup>
+        </select>
+      </div>
+      <noscript><button class="btn btn-secondary">Open</button></noscript>
+    </form>
+  </div>
+
+  <noscript>
+    <div class="card mt-5 p-4 text-sm text-ink-2">The optimizer updates predictions live and needs JavaScript. The Prediction result screen shows the same savings ideas without it.</div>
+  </noscript>
+
+  <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]" data-optimizer data-id="{{ subject.id }}" data-api="{{ url_for('main.api_scenario') }}">
+
+    {# ------------------------------------------------------------ levers #}
+    <aside class="lg:sticky lg:top-20 lg:self-start" aria-labelledby="levers-title">
+      <div class="card">
+        <header class="flex items-center justify-between px-4 pt-4">
+          <h2 id="levers-title" class="text-sm font-semibold">Levers</h2>
+          <button type="button" class="btn btn-ghost -mr-2 h-8 px-2 text-xs" data-reset disabled>{{ icon("rotate-ccw", "icon-sm") }}Reset</button>
+        </header>
+        <p class="px-4 pt-1 text-xs text-ink-2">Baseline: {{ inputs.team_size }} people, {{ inputs.duration_months }} months, {{ inputs.function_points|group_indian }} function points.</p>
+
+        {% set b = payload.base %}
+        <div class="space-y-6 px-4 pt-5 pb-5">
+          {% set levers = [
+            ("team_size", "Team size", "people", [1, (inputs.team_size * 0.4)|round|int]|max, [200, inputs.team_size * 2]|min, 1, inputs.team_size, "Full-time people on the project."),
+            ("duration_months", "Timeline", "months", [2, (inputs.duration_months * 0.5)|round|int]|max, [60, inputs.duration_months * 2]|min, 1, inputs.duration_months, "Kickoff to go-live."),
+            ("scope_pct", "Scope", "%", 50, 130, 5, 100, "Share of the baseline scope delivered in this release."),
+          ] %}
+          {% for key, label, unit, lo, hi, step, val, help in levers %}
+          <div>
+            <div class="flex items-baseline justify-between gap-2">
+              <label for="lever-{{ key }}" class="text-sm font-medium">{{ label }}</label>
+              <output for="lever-{{ key }}" class="num text-sm font-semibold" data-out="{{ key }}">{{ val }}{{ " " if unit != "%" }}{{ unit }}</output>
+            </div>
+            <input id="lever-{{ key }}" type="range" min="{{ lo }}" max="{{ hi }}" step="{{ step }}" value="{{ val }}" class="mt-2 w-full cursor-pointer" data-lever="{{ key }}" data-base="{{ val }}" aria-describedby="help-{{ key }}">
+            <div class="mt-0.5 flex justify-between text-[11px] text-ink-3" aria-hidden="true"><span class="num">{{ lo }}</span><span class="num">{{ hi }}</span></div>
+            <p id="help-{{ key }}" class="mt-1 text-xs text-ink-2" data-help="{{ key }}">{{ help }}</p>
+          </div>
+          {% endfor %}
+        </div>
+
+        <div class="hidden border-t border-line px-4 py-3" data-extra-wrap>
+          <h3 class="text-xs font-medium text-ink-2">Other changes applied</h3>
+          <ul class="mt-2 flex flex-wrap gap-1.5" data-extra></ul>
+        </div>
+      </div>
+      <p class="mt-3 px-1 text-xs text-ink-2">Predictions use the same calibrated model as the Prediction result screen{% if inputs.budget %}, compared with the {{ inputs.budget|inr_compact }} budget{% endif %}.</p>
+    </aside>
+
+    {# ------------------------------------------------------------ results #}
+    <div class="min-w-0 space-y-4 transition-opacity duration-150" data-results aria-live="polite">
+      <p class="hidden items-start gap-2 rounded-(--radius-control) border border-over-line bg-over-soft px-3 py-2.5 text-sm text-over" role="alert" data-api-error>
+        {{ icon("circle-alert", "icon mt-0.5") }}<span>Couldn’t update the prediction. The numbers below are from your last change. Move a slider to try again.</span>
+      </p>
+
+      <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Scenario versus baseline">
+        <article class="card card-pad">
+          <h2 class="label">Predicted cost</h2>
+          <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight" data-k="p50">{{ b.p50|inr_compact }}</p>
+          <p class="mt-1 text-xs text-ink-2" data-k="p50-delta">Baseline</p>
+        </article>
+        <article class="card card-pad">
+          <h2 class="label">Overrun probability</h2>
+          <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight" data-k="prob">{% if b.overrun_prob is not none %}{{ (b.overrun_prob * 100)|round|int }}%{% else %}—{% endif %}</p>
+          <p class="mt-1 text-xs text-ink-2" data-k="prob-delta">{% if b.overrun_prob is none %}No budget set{% else %}Baseline{% endif %}</p>
+        </article>
+        <article class="card card-pad">
+          <h2 class="label">Timeline</h2>
+          <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight" data-k="months">{{ b.duration_months }} mo</p>
+          <p class="mt-1 text-xs text-ink-2" data-k="months-note"></p>
+        </article>
+        <article class="card card-pad">
+          <h2 class="label">Monthly burn</h2>
+          <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight" data-k="burn">{{ b.monthly_burn|inr_compact }}</p>
+          <p class="mt-1 text-xs text-ink-2" data-k="burn-delta">Baseline</p>
+        </article>
+      </section>
+
+      <section class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <article class="card" aria-labelledby="curve-title">
+          <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
+            <div>
+              <h2 id="curve-title" class="text-sm font-semibold">Cost by timeline</h2>
+              <p class="mt-0.5 text-xs text-ink-2">Predicted cost for each timeline at the current team size and scope</p>
+            </div>
+            {{ view_toggle("curve") }}
+          </header>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
+            <li class="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-accent)" stroke-width="2"/></svg>Predicted cost</li>
+            <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full border-2 border-surface bg-accent ring-1 ring-accent"></span>This scenario</li>
+            <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-ink-2"></span>Baseline</li>
+            {% if inputs.budget %}<li class="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-ink-2)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Budget</li>{% endif %}
+          </ul>
+          <div class="px-2 pt-2 pb-3" data-view-panel="curve" data-panel="chart">
+            <div class="relative h-[260px]"><canvas id="curve-chart" role="img" aria-label="Line chart of predicted cost for each timeline length. Use the Table view for exact values."></canvas></div>
+          </div>
+          <div class="hidden max-h-[320px] overflow-auto border-t border-line" data-view-panel="curve" data-panel="table">
+            <table class="table-data"><caption class="sr-only">Predicted cost by timeline</caption>
+              <thead class="sticky top-0 bg-surface"><tr><th scope="col">Timeline</th><th scope="col" class="text-right">Predicted cost</th></tr></thead>
+              <tbody data-curve-table></tbody></table>
+          </div>
+        </article>
+
+        <article class="card" aria-labelledby="res-title">
+          <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
+            <div>
+              <h2 id="res-title" class="text-sm font-semibold">Baseline vs scenario by resource</h2>
+              <p class="mt-0.5 text-xs text-ink-2">Where the money moves</p>
+            </div>
+            {{ view_toggle("res") }}
+          </header>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
+            <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-line-strong"></span>Baseline</li>
+            <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-accent"></span>Scenario</li>
+          </ul>
+          <div class="px-2 pt-2 pb-3" data-view-panel="res" data-panel="chart">
+            <div class="relative h-[260px]"><canvas id="res-chart" role="img" aria-label="Grouped bar chart comparing baseline and scenario cost by resource. Use the Table view for exact values."></canvas></div>
+          </div>
+          <div class="hidden max-h-[320px] overflow-auto border-t border-line" data-view-panel="res" data-panel="table">
+            <table class="table-data"><caption class="sr-only">Baseline and scenario cost by resource</caption>
+              <thead class="sticky top-0 bg-surface"><tr><th scope="col">Resource</th><th scope="col" class="text-right">Baseline</th><th scope="col" class="text-right">Scenario</th><th scope="col" class="text-right">Change</th></tr></thead>
+              <tbody data-res-table></tbody></table>
+          </div>
+        </article>
+      </section>
+
+      <section class="card" aria-labelledby="sugg-title">
+        <header class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+          <div>
+            <h2 id="sugg-title" class="text-sm font-semibold">Savings ideas for this scenario</h2>
+            <p class="mt-0.5 text-xs text-ink-2">Each is modelled on top of your current levers. Apply one to add it to the scenario.</p>
+          </div>
+          <p class="text-xs text-ink-2" data-sugg-total></p>
+        </header>
+        <ol class="divide-y divide-line border-t border-line" data-suggestions></ol>
+        <div class="hidden border-t border-line px-4 py-8 text-center" data-sugg-empty>
+          <p class="font-medium">No further savings found</p>
+          <p class="mt-1 text-sm text-ink-2">This scenario is already close to the cheapest configuration the model can find.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="optimizer-data">{{ payload|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/optimizer.js') }}"></script>
+{% endblock %}
