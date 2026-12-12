@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, page_header, view_toggle, error_state %}
 
-{% macro lakh(v) %}₹{{ "%.1f"|format(v / 100000) }} L{% endmacro %}
+{% macro amt(v) %}{% if data.unit == "pm" %}{{ "%.1f"|format(v) }} PM{% else %}₹{{ "%.1f"|format(v / 100000) }} L{% endif %}{% endmacro %}
 
 {% block content %}
 <div class="mx-auto max-w-[1440px]">
@@ -29,10 +29,10 @@
   {# ------------------------------------------------------------ production KPIs #}
   <section class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Production model accuracy">
     {% set tiles = [
-      ("Mean absolute error (MAE)", lakh(prod.mae), "Typical miss per project"),
-      ("Root mean squared error (RMSE)", lakh(prod.rmse), "Penalises big misses more"),
-      ("R²", "%.3f"|format(prod.r2), "Share of cost variation explained"),
-      ("Within ±10% of actual", "%d%%"|format(prod.within10|round|int), "%d of %d test projects"|format((prod.within10 / 100 * data.test_set.size)|round|int, data.test_set.size)),
+      ("Mean absolute error (MAE)", amt(prod.mae), "Typical miss per project" ~ (" (person-months of effort)" if data.unit == "pm" else "")),
+      ("Root mean squared error (RMSE)", amt(prod.rmse), "Penalises big misses more"),
+      ("R²", "%.3f"|format(prod.r2), "Share of variation explained"),
+      ("Within ±25% of actual", "%d%%"|format(prod.within25|round|int), "Pred(25): %d of %d test projects"|format((prod.within25 / 100 * data.test_set.size)|round|int, data.test_set.size)),
     ] %}
     {% for label, value, note in tiles %}
     <article class="card card-pad">
@@ -53,7 +53,7 @@
       <table class="table-data">
         <thead><tr>
           <th scope="col">Model</th><th scope="col" class="text-right">MAE</th><th scope="col" class="text-right">RMSE</th>
-          <th scope="col" class="text-right">R²</th><th scope="col" class="text-right">MAPE</th><th scope="col" class="text-right">Within ±10%</th>
+          <th scope="col" class="text-right">R²</th><th scope="col" class="text-right">MAPE</th><th scope="col" class="text-right">Within ±25%</th>
           <th scope="col" class="text-right">Train time</th><th scope="col">Notes</th>
         </tr></thead>
         <tbody>
@@ -63,11 +63,11 @@
             <th scope="row" class="h-12 border-b border-line px-3 text-left font-medium">
               {{ m.name }}{% if m.production %} <span class="badge badge-under ml-1.5 h-5 px-1.5 text-[11px]">Production</span>{% endif %}
             </th>
-            <td class="num text-right">{{ lakh(m.mae) }}{{ best("mae", m.key) }}</td>
-            <td class="num text-right">{{ lakh(m.rmse) }}{{ best("rmse", m.key) }}</td>
+            <td class="num text-right">{{ amt(m.mae) }}{{ best("mae", m.key) }}</td>
+            <td class="num text-right">{{ amt(m.rmse) }}{{ best("rmse", m.key) }}</td>
             <td class="num text-right">{{ "%.3f"|format(m.r2) }}{{ best("r2", m.key) }}</td>
             <td class="num text-right">{{ m.mape|pct(1) }}{{ best("mape", m.key) }}</td>
-            <td class="num text-right">{{ m.within10|pct(0) }}</td>
+            <td class="num text-right">{{ m.within25|pct(0) }}</td>
             <td class="num text-right text-ink-2">{{ "—" if m.train_seconds is none else ("<0.1 s" if m.train_seconds < 0.1 else "%.1f s"|format(m.train_seconds)) }}</td>
             <td class="max-w-[360px] whitespace-normal text-ink-2">{{ m.notes }}</td>
           </tr>
@@ -82,7 +82,7 @@
     <article class="card" aria-labelledby="err-title">
       <header class="px-4 pt-4">
         <h2 id="err-title" class="text-sm font-semibold">Error by model</h2>
-        <p class="mt-0.5 text-xs text-ink-2">MAE and RMSE in lakh rupees. Shorter is better.</p>
+        <p class="mt-0.5 text-xs text-ink-2">MAE and RMSE in {{ "person-months of effort" if data.unit == "pm" else "lakh rupees" }}. Shorter is better.</p>
       </header>
       <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
         <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-accent"></span>MAE</li>
@@ -93,7 +93,7 @@
     <article class="card" aria-labelledby="r2-title">
       <header class="px-4 pt-4">
         <h2 id="r2-title" class="text-sm font-semibold">R² by model</h2>
-        <p class="mt-0.5 text-xs text-ink-2">Share of the variation in actual cost each model explains. Longer is better.</p>
+        <p class="mt-0.5 text-xs text-ink-2">Share of the variation in actual {{ "effort" if data.unit == "pm" else "cost" }} each model explains. Longer is better.</p>
       </header>
       <div class="px-2 pt-6 pb-3"><div class="relative h-[240px]"><canvas id="r2-chart" role="img" aria-label="Bar chart of R squared per model. The comparison table above has the exact values."></canvas></div></div>
     </article>
@@ -104,7 +104,7 @@
     <article class="card xl:col-span-2" aria-labelledby="sc-title">
       <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
         <div>
-          <h2 id="sc-title" class="text-sm font-semibold">Actual vs predicted cost</h2>
+          <h2 id="sc-title" class="text-sm font-semibold">Actual vs predicted {{ "effort" if data.unit == "pm" else "cost" }}</h2>
           <p class="mt-0.5 text-xs text-ink-2">Each dot is a test project. On the diagonal = perfect prediction.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -117,7 +117,7 @@
       <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
         <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-accent"></span>Test project</li>
         <li class="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-ink-2)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Perfect prediction</li>
-        <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--c-ink-3) 14%, transparent)"></span>Within ±20%</li>
+        <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--c-ink-3) 14%, transparent)"></span>Within ±25%</li>
       </ul>
       <div class="px-2 pt-2 pb-3" data-view-panel="scatter" data-panel="chart">
         <div class="relative h-[380px]"><canvas id="scatter-chart" role="img" aria-label="Scatter plot of actual against predicted cost for the selected model. Use the Table view for exact values."></canvas></div>
@@ -147,11 +147,11 @@
     </article>
   </section>
 
-  {% if data.synthetic %}
-  <div class="mt-4 flex items-start gap-2 rounded-(--radius-control) border border-on-line bg-on-soft px-3 py-2.5 text-sm" role="note">
-    {{ icon("info", "icon mt-0.5 shrink-0 text-on") }}
-    <p><span class="font-medium text-on">Trained on synthetic data.</span>
-      <span class="text-ink-2">These figures show the method works; they are not real-world accuracy. Put a documented dataset (your organisation’s history, or a licensed set such as ISBSG) in <code class="num">instance/training_data.csv</code> and restart to train on it. See the README for the columns.</span></p>
+  {% if data.kind == "effort" %}
+  <div class="mt-4 flex items-start gap-2 rounded-(--radius-control) border border-line bg-surface px-3 py-2.5 text-sm" role="note">
+    {{ icon("info", "icon mt-0.5 shrink-0 text-accent") }}
+    <p><span class="font-medium text-ink">Trained on real projects.</span>
+      <span class="text-ink-2">{{ data.model_meta.total }} completed projects from the China dataset (PROMISE repository) with their actual effort. The models predict development effort; Costra prices it with your rate and adjusts it for complexity, volatility, experience and delivery level, which the dataset does not record. Your own cost history in <code class="num">instance/training_data.csv</code> replaces it; see the README.</span></p>
   </div>
   {% endif %}
 
@@ -159,14 +159,14 @@
     <h2 id="method-title" class="text-sm font-semibold text-ink">How these numbers are produced</h2>
     <ul class="mt-2 list-disc space-y-1 pl-5">
       <li>Models are trained with scikit-learn{% if data.models|selectattr("name", "equalto", "XGBoost")|list %} and XGBoost{% endif %} when the app starts. Split {{ data.test_set.split }}; every figure on this page is measured on the {{ data.test_set.size }} test projects, which the models never saw.</li>
-      <li>All models predict log(cost). Inputs: size, team, duration, complexity, experience, volatility, integrations, rate, domain, methodology, stack and delivery level, plus planned labour spend (team × months × rate).</li>
+      <li>All models predict the log of {{ "effort in person-months (152 hours each)" if data.unit == "pm" else "final cost" }}. Inputs: {{ data.features|join(", ")|lower }}{% if data.kind == "cost" %}, plus planned labour spend (team × months × rate){% endif %}. Random forest and XGBoost settings were chosen by 5-fold cross-validation on the training set.</li>
       <li>The model with the best R² serves new estimates. Inputs outside the training range fall back to the parametric (COCOMO-style) model, and the result page says so.</li>
-      <li>MAE and RMSE are in rupees of final cost. MAPE is the mean absolute percentage error. Feature importance is the drop in test R² when each input is shuffled.</li>
+      <li>MAE and RMSE are in {{ "person-months" if data.unit == "pm" else "rupees of final cost" }}. MAPE (MMRE in effort-estimation papers) is the mean absolute percentage error; Pred(25) is the share of projects within ±25%. Feature importance is the drop in test R² when each input is shuffled.</li>
       <li>COCOMO II uses the published nominal formula (2.94 × KSLOC<sup>1.0997</sup> person-months) and is shown as a reference, not a candidate.</li>
     </ul>
   </section>
 
-  <script type="application/json" id="models-data">{{ {"models": data.models}|tojson }}</script>
+  <script type="application/json" id="models-data">{{ {"models": data.models, "unit": data.unit}|tojson }}</script>
   {% endif %}
 </div>
 {% endblock %}

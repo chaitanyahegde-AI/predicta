@@ -24,8 +24,10 @@ def get_insights() -> dict:
         "models": models,
         "best": best,
         "production": next(m for m in models if m["production"]),
-        "test_set": {"size": s["n_test"], "split": "80 / 20 train-test, stratified by domain"},
+        "test_set": {"size": s["n_test"], "split": f"80 / 20 train-test, stratified by {s['spec'].stratify.replace('_', ' ')}"},
         "importance": s["importance"],
         "model_meta": ml.meta(),
-        "synthetic": s["source"].startswith("synthetic"),
+        "unit": s["spec"].unit,
+        "kind": s["spec"].kind,
+        "features": [s["spec"].labels[k] for k in s["spec"].numeric + s["spec"].categorical],
     }

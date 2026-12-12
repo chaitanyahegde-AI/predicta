@@ -88,29 +88,30 @@ docs/design-system.md          The approved design system
 
 ## The cost models
 
-New estimates are priced by models trained with scikit-learn and XGBoost (`costra/ml/`):
+New estimates are priced by models trained with scikit-learn and XGBoost (`costra/ml/`).
 
-1. **Data.** If `instance/training_data.csv` exists, it is used. Otherwise 600 synthetic
-   projects are generated: a COCOMO-style cost, plus effects that formula doesn't know
-   about (noise, volatility × complexity, rate drift).
-2. **Training.** Linear regression (log-log), random forest and XGBoost all predict log(cost).
-   There is an 80/20 split stratified by domain, and the test set is used once.
-3. **Selection.** The model with the best test R² prices new estimates. COCOMO II (nominal
+1. **Data.** By default they train on the **China dataset**: 499 real completed projects
+   with their actual effort, from the PROMISE repository. It's bundled in
+   `costra/data/datasets/`, with its source and columns described there.
+2. **Training.** Linear regression (log-log), random forest and XGBoost each predict
+   log(effort) from function points, duration, new build vs enhancement, and resource level.
+   There is an 80/20 split; random forest and XGBoost settings are chosen by 5-fold
+   cross-validation on the training set, and the test set is used once. COCOMO II (nominal
    formula) is scored as a reference.
-4. **Fallback.** Inputs outside the training range, or plans far tighter than any training
-   project, use the parametric model instead. The result page says which model was used
-   and why.
+3. **Pricing.** The best model by test R² predicts development effort. Costra adjusts it for
+   complexity, volatility, experience, delivery level, stack, domain and team coordination
+   (the dataset doesn't record these), then prices it with the estimate's rate.
+4. **Fallback.** Inputs outside the training range use the parametric model. The result page
+   says which model was used and why.
 
-The parametric model still supplies the phase and role split, cost drivers, schedule check
-and savings ideas, scaled to the trained model's figure.
+Current held-out results: R² 0.555, MAE 13.5 person-months, Pred(25) 21% (best model:
+linear regression). These are in line with published results on this dataset. Uncalibrated
+COCOMO II overestimates these projects about sixfold.
 
-> **The synthetic data shows that the method works. It is not evidence of real-world accuracy.**
-> Don't report its MAE or R² as real results. For a report, train on a documented dataset:
-> your organisation's history, or a properly licensed public set such as ISBSG.
-
-`instance/training_data.csv` needs at least 50 rows with these columns. `volatility` is a
-share (0.10–0.50), `actual_cost` is in rupees, and the text columns use the values from
-`costra/data/mock_data.py`:
+**Your own data.** Put your organisation's cost history in `instance/training_data.csv` and
+restart, and the models learn cost in rupees from all the form's inputs instead. It needs at
+least 50 rows with these columns. `volatility` is a share (0.10–0.50), `actual_cost` is in
+rupees, and the text columns use the values from `costra/data/mock_data.py`:
 
 ```
 function_points,team_size,duration_months,complexity,dev_experience,volatility,integrations,blended_rate,domain,methodology,stack,delivery,actual_cost

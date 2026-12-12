@@ -4,10 +4,13 @@
 
   var src = document.getElementById("models-data");
   if (!src || !window.Chart) return;
-  var models = JSON.parse(src.textContent).models;
+  var payload = JSON.parse(src.textContent), models = payload.models, pm = payload.unit === "pm";
   var C = window.CostraCharts, fmt = window.Costra;
   var names = models.map(function (m) { return m.name; });
-  var lakhs = function (v) { return "₹" + (v / 1e5).toFixed(1) + " L"; };
+  // Effort models report person-months; cost models report rupees.
+  var lakhs = function (v) { return pm ? v.toFixed(1) + " PM" : "₹" + (v / 1e5).toFixed(1) + " L"; };
+  var short = function (v) { return pm ? (v < 10 ? v.toFixed(1) : Math.round(v)) + " PM" : fmt.inrCompact(v); };
+  var axis = function (v) { return pm ? v + " PM" : fmt.inrAxis(v); };
 
   /* ------------------------------------------------ MAE / RMSE */
   var errCanvas = document.getElementById("err-chart");
@@ -27,7 +30,7 @@
         layout: { padding: { right: 8 } },
         scales: {
           x: { beginAtZero: true, grid: { color: t.line }, border: { display: false },
-               ticks: { maxTicksLimit: 6, callback: function (v) { return "₹" + Math.round(v / 1e5) + " L"; } } },
+               ticks: { maxTicksLimit: 6, callback: function (v) { return pm ? v + " PM" : "₹" + Math.round(v / 1e5) + " L"; } } },
           y: { grid: { display: false }, border: { color: t.lineStrong } },
         },
         plugins: { tooltip: { callbacks: { label: function (ctx) { return " " + ctx.dataset.label + "  " + lakhs(ctx.parsed.x); } } } },
@@ -71,7 +74,7 @@
   var lo = Math.min.apply(null, all) * 0.9, hi = Math.max.apply(null, all) * 1.05;
 
   function nice(v) { var m = v / Math.pow(10, Math.floor(Math.log10(v) + 1e-9)); return [1, 2, 5].indexOf(Math.round(m)) >= 0 && Math.abs(m - Math.round(m)) < 0.01; }
-  function logTick(v) { return nice(v) ? fmt.inrAxis(v) : ""; }
+  function logTick(v) { return nice(v) ? axis(v) : ""; }
   function logGrid(t) { return function (ctx) { return ctx.tick && nice(ctx.tick.value) ? t.line : "transparent"; }; }
 
   function modelBy(key) { return models.find(function (m) { return m.key === key; }); }
@@ -83,13 +86,13 @@
       var t = C.theme(), xs = chart.scales.x, ys = chart.scales.y, ctx = chart.ctx, area = chart.chartArea;
       ctx.save();
       ctx.beginPath(); ctx.rect(area.left, area.top, area.width, area.height); ctx.clip();
-      // ±20% band
+      // ±25% band
       ctx.fillStyle = C.alpha(t.ink3, 0.10);
       ctx.beginPath();
-      ctx.moveTo(xs.getPixelForValue(lo), ys.getPixelForValue(lo * 1.2));
-      ctx.lineTo(xs.getPixelForValue(hi), ys.getPixelForValue(hi * 1.2));
-      ctx.lineTo(xs.getPixelForValue(hi), ys.getPixelForValue(hi * 0.8));
-      ctx.lineTo(xs.getPixelForValue(lo), ys.getPixelForValue(lo * 0.8));
+      ctx.moveTo(xs.getPixelForValue(lo), ys.getPixelForValue(lo * 1.25));
+      ctx.lineTo(xs.getPixelForValue(hi), ys.getPixelForValue(hi * 1.25));
+      ctx.lineTo(xs.getPixelForValue(hi), ys.getPixelForValue(hi * 0.75));
+      ctx.lineTo(xs.getPixelForValue(lo), ys.getPixelForValue(lo * 0.75));
       ctx.closePath(); ctx.fill();
       // y = x
       ctx.strokeStyle = t.ink2; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
@@ -111,9 +114,9 @@
         interaction: { mode: "nearest", intersect: false },
         scales: {
           // Log scale: costs span lakhs to crores, so equal distances mean equal % errors.
-          x: { type: "logarithmic", min: lo, max: hi, title: { display: true, text: "Actual cost (log scale)", color: t.ink2 },
+          x: { type: "logarithmic", min: lo, max: hi, title: { display: true, text: pm ? "Actual effort (log scale)" : "Actual cost (log scale)", color: t.ink2 },
                grid: { color: logGrid(t) }, border: { color: t.lineStrong }, ticks: { autoSkip: false, maxRotation: 0, callback: logTick } },
-          y: { type: "logarithmic", min: lo, max: hi, title: { display: true, text: "Predicted cost (log scale)", color: t.ink2 },
+          y: { type: "logarithmic", min: lo, max: hi, title: { display: true, text: pm ? "Predicted effort (log scale)" : "Predicted cost (log scale)", color: t.ink2 },
                grid: { color: logGrid(t) }, border: { display: false }, ticks: { autoSkip: false, callback: logTick } },
         },
         plugins: {
@@ -123,7 +126,7 @@
               title: function () { return modelBy(current).name; },
               label: function (ctx) {
                 var a = ctx.parsed.x, p = ctx.parsed.y;
-                return ["Actual " + fmt.inrCompact(a), "Predicted " + fmt.inrCompact(p) + " (" + fmt.pctSigned((p / a - 1) * 100) + ")"];
+                return ["Actual " + short(a), "Predicted " + short(p) + " (" + fmt.pctSigned((p / a - 1) * 100) + ")"];
               },
             },
           },
@@ -135,14 +138,14 @@
 
   function renderScatterExtras() {
     var m = modelBy(current);
-    var within20 = m.points.filter(function (p) { return Math.abs(p[1] / p[0] - 1) <= 0.2; }).length;
+    var within25 = m.points.filter(function (p) { return Math.abs(p[1] / p[0] - 1) <= 0.25; }).length;
     document.querySelector("[data-scatter-summary]").textContent =
-      m.name + ": " + within20 + " of " + m.points.length + " projects within ±20%. MAE " + lakhs(m.mae) + ", R² " + m.r2.toFixed(3) + ".";
+      m.name + ": " + within25 + " of " + m.points.length + " projects within ±25%. MAE " + lakhs(m.mae) + ", R² " + m.r2.toFixed(3) + ".";
     var tb = document.querySelector("[data-scatter-table]");
     tb.textContent = "";
     m.points.forEach(function (p, i) {
       var tr = document.createElement("tr");
-      var cells = [String(i + 1), fmt.inrCompact(p[0]), fmt.inrCompact(p[1]), fmt.pctSigned((p[1] / p[0] - 1) * 100)];
+      var cells = [String(i + 1), short(p[0]), short(p[1]), fmt.pctSigned((p[1] / p[0] - 1) * 100)];
       cells.forEach(function (c, j) {
         var cell = document.createElement(j === 0 ? "th" : "td");
         if (j === 0) { cell.scope = "row"; cell.className = "h-9 border-b border-line px-3 text-left font-normal text-ink-2"; }
