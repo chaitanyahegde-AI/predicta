@@ -22,7 +22,7 @@
   <p class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
     <span class="badge badge-under">{{ icon("badge-check", "icon-sm") }}In production: {{ prod.name }}</span>
     <span>Cost model v{{ data.model_meta.version }}</span><span aria-hidden="true">·</span>
-    <span>Trained {{ data.model_meta.trained_date|short_date }} 2026 on {{ data.model_meta.trained_on }} completed projects</span><span aria-hidden="true">·</span>
+    <span>Trained on {{ data.model_meta.trained_on }} projects ({{ data.model_meta.source }})</span><span aria-hidden="true">·</span>
     <span>Tested on {{ data.test_set.size }} held-out projects</span>
   </p>
 
@@ -68,7 +68,7 @@
             <td class="num text-right">{{ "%.3f"|format(m.r2) }}{{ best("r2", m.key) }}</td>
             <td class="num text-right">{{ m.mape|pct(1) }}{{ best("mape", m.key) }}</td>
             <td class="num text-right">{{ m.within10|pct(0) }}</td>
-            <td class="num text-right text-ink-2">{{ "—" if m.train_seconds == 0 else ("%.1f s"|format(m.train_seconds)) }}</td>
+            <td class="num text-right text-ink-2">{{ "—" if m.train_seconds is none else ("<0.1 s" if m.train_seconds < 0.1 else "%.1f s"|format(m.train_seconds)) }}</td>
             <td class="max-w-[360px] whitespace-normal text-ink-2">{{ m.notes }}</td>
           </tr>
           {% endfor %}
@@ -133,7 +133,7 @@
     <article class="card" aria-labelledby="fi-title">
       <header class="px-4 pt-4">
         <h2 id="fi-title" class="text-sm font-semibold">What the model relies on</h2>
-        <p class="mt-0.5 text-xs text-ink-2">Share of total gain per feature in {{ prod.name }}</p>
+        <p class="mt-0.5 text-xs text-ink-2">How much {{ prod.name }}’s test accuracy drops when each input is shuffled</p>
       </header>
       <ol class="space-y-3 px-4 pt-4 pb-5">
         {% set top = data.importance[0].share %}
@@ -147,13 +147,22 @@
     </article>
   </section>
 
+  {% if data.synthetic %}
+  <div class="mt-4 flex items-start gap-2 rounded-(--radius-control) border border-on-line bg-on-soft px-3 py-2.5 text-sm" role="note">
+    {{ icon("info", "icon mt-0.5 shrink-0 text-on") }}
+    <p><span class="font-medium text-on">Trained on synthetic data.</span>
+      <span class="text-ink-2">These figures show the method works; they are not real-world accuracy. Put a documented dataset (your organisation’s history, or a licensed set such as ISBSG) in <code class="num">instance/training_data.csv</code> and restart to train on it. See the README for the columns.</span></p>
+  </div>
+  {% endif %}
+
   <section class="card card-pad mt-4 text-sm text-ink-2" aria-labelledby="method-title">
     <h2 id="method-title" class="text-sm font-semibold text-ink">How these numbers are produced</h2>
     <ul class="mt-2 list-disc space-y-1 pl-5">
-      <li>Training data: {{ data.model_meta.trained_on }} completed projects with known final cost. Split {{ data.test_set.split }}.</li>
-      <li>Hyper-parameters were tuned with 5-fold cross-validation on the training set only. The test set was used once, for the figures above.</li>
-      <li>MAE and RMSE are in rupees of final cost. MAPE is the mean absolute percentage error.</li>
-      <li>COCOMO II uses the published default calibration and is shown as a reference point, not a candidate.</li>
+      <li>Models are trained with scikit-learn{% if data.models|selectattr("name", "equalto", "XGBoost")|list %} and XGBoost{% endif %} when the app starts. Split {{ data.test_set.split }}; every figure on this page is measured on the {{ data.test_set.size }} test projects, which the models never saw.</li>
+      <li>All models predict log(cost). Inputs: size, team, duration, complexity, experience, volatility, integrations, rate, domain, methodology, stack and delivery level, plus planned labour spend (team × months × rate).</li>
+      <li>The model with the best R² serves new estimates. Inputs outside the training range fall back to the parametric (COCOMO-style) model, and the result page says so.</li>
+      <li>MAE and RMSE are in rupees of final cost. MAPE is the mean absolute percentage error. Feature importance is the drop in test R² when each input is shuffled.</li>
+      <li>COCOMO II uses the published nominal formula (2.94 × KSLOC<sup>1.0997</sup> person-months) and is shown as a reference, not a candidate.</li>
     </ul>
   </section>
 

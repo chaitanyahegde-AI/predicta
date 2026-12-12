@@ -68,6 +68,13 @@
           <h2 class="label">Predicted cost at completion</h2>
           <p class="mt-1 text-[40px] leading-[48px] font-semibold tracking-tight" data-countup="{{ pred.p50 }}" data-format="inr">{{ pred.p50|inr_compact }}</p>
           <p class="text-sm text-ink-2">Most likely (P50) · <span class="num">{{ pred.p50|inr }}</span></p>
+          {% set mi = subject.model %}
+          <p class="mt-1 flex items-center gap-1 text-xs text-ink-2">{{ icon("info", "icon-sm") }}
+            {% if subject.kind == "project" %}Calibrated to this project’s live forecast
+            {% elif mi and mi.kind == "ml" %}Predicted by the trained {{ mi.name }} model (R² {{ "%.3f"|format(mi.r2) }} on held-out projects)
+            {% elif mi and mi.kind == "calibrated" %}Calibrated to {{ mi.project }}’s live forecast
+            {% elif mi and mi.kind == "parametric" %}Parametric model used: {{ mi.reason }}
+            {% else %}Parametric model (saved before the trained models were added){% endif %}</p>
         </div>
         {% if pred.variance_pct is not none %}
           {% set st = "under" if pred.variance_pct <= -thresholds.under else "over" if pred.variance_pct > thresholds.over else "on" %}

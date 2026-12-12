@@ -6,7 +6,8 @@ from datetime import date
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
 
 from costra.data import mock_data
-from costra.services import estimator, insights, portfolio, store, validation
+from costra.ml import models as ml
+from costra.services import estimator, insights, portfolio, scoring, store, validation
 from costra.services import history as history_svc
 
 bp = Blueprint("main", __name__)
@@ -32,7 +33,7 @@ THRESHOLDS = {
 @bp.app_context_processor
 def inject_globals():
     as_of = date(mock_data.AS_OF["year"], mock_data.AS_OF["month"], mock_data.AS_OF["day"])
-    return {"nav_items": NAV, "as_of": as_of, "model_meta": mock_data.MODEL, "thresholds": THRESHOLDS}
+    return {"nav_items": NAV, "as_of": as_of, "model_meta": ml.meta(), "thresholds": THRESHOLDS}
 
 
 def _preview_state() -> str:
@@ -87,9 +88,9 @@ def new_estimate():
             first = min(validation.FIELD_STEP.get(k, 1) for k in errors)
             return render_template("estimate_new.html", **_form_context(values, errors, first)), 422
         source = request.form.get("source") or None
-        scale = store.source_scale(source)
+        scale, model = scoring.score(inputs, source)
         pred = estimator.predict(inputs, scale=scale)
-        est_id = store.save_estimate(inputs, pred["p50"], scale, source)
+        est_id = store.save_estimate(inputs, pred["p50"], scale, source, model)
         return redirect(url_for("main.prediction_detail", subject_id=est_id, created=1))
 
     values = validation.default_values()
@@ -111,10 +112,11 @@ def api_quick_estimate():
     needed = {"stack", "function_points", "kloc", "team_size", "duration_months", "domain"}
     if errors:
         return jsonify({"ready": False, "missing": sorted(k for k in errors if k in needed)})
-    p = estimator.predict(inputs, scale=store.source_scale(request.form.get("source") or None))
+    scale, model = scoring.score(inputs, request.form.get("source") or None)
+    p = estimator.predict(inputs, scale=scale)
     return jsonify({"ready": True, "p10": p["p10"], "p50": p["p50"], "p90": p["p90"],
                     "overrun_prob": p["overrun_prob"], "function_points": inputs.function_points,
-                    "feasibility": p["feasibility"]})
+                    "feasibility": p["feasibility"], "model": model})
 
 
 # --------------------------------------------------------------------------- prediction result

@@ -70,6 +70,10 @@
   models.forEach(function (m) { m.points.forEach(function (p) { all.push(p[0], p[1]); }); });
   var lo = Math.min.apply(null, all) * 0.9, hi = Math.max.apply(null, all) * 1.05;
 
+  function nice(v) { var m = v / Math.pow(10, Math.floor(Math.log10(v) + 1e-9)); return [1, 2, 5].indexOf(Math.round(m)) >= 0 && Math.abs(m - Math.round(m)) < 0.01; }
+  function logTick(v) { return nice(v) ? fmt.inrAxis(v) : ""; }
+  function logGrid(t) { return function (ctx) { return ctx.tick && nice(ctx.tick.value) ? t.line : "transparent"; }; }
+
   function modelBy(key) { return models.find(function (m) { return m.key === key; }); }
   function points(key) { return modelBy(key).points.map(function (p) { return { x: p[0], y: p[1] }; }); }
 
@@ -106,10 +110,11 @@
       options: {
         interaction: { mode: "nearest", intersect: false },
         scales: {
-          x: { type: "linear", min: lo, max: hi, title: { display: true, text: "Actual cost", color: t.ink2 },
-               grid: { color: t.line }, border: { color: t.lineStrong }, ticks: { maxTicksLimit: 7, callback: function (v) { return fmt.inrAxis(v); } } },
-          y: { type: "linear", min: lo, max: hi, title: { display: true, text: "Predicted cost", color: t.ink2 },
-               grid: { color: t.line }, border: { display: false }, ticks: { maxTicksLimit: 7, callback: function (v) { return fmt.inrAxis(v); } } },
+          // Log scale: costs span lakhs to crores, so equal distances mean equal % errors.
+          x: { type: "logarithmic", min: lo, max: hi, title: { display: true, text: "Actual cost (log scale)", color: t.ink2 },
+               grid: { color: logGrid(t) }, border: { color: t.lineStrong }, ticks: { autoSkip: false, maxRotation: 0, callback: logTick } },
+          y: { type: "logarithmic", min: lo, max: hi, title: { display: true, text: "Predicted cost (log scale)", color: t.ink2 },
+               grid: { color: logGrid(t) }, border: { display: false }, ticks: { autoSkip: false, callback: logTick } },
         },
         plugins: {
           tooltip: {

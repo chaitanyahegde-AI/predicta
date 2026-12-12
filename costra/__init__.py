@@ -13,6 +13,14 @@ def create_app() -> Flask:
 
     store.init(app.instance_path)
 
+    import threading
+
+    from costra.ml import models as ml
+
+    ml.init(app.instance_path)
+    # Train in the background so the first page load doesn't wait for it.
+    threading.Thread(target=ml.state, daemon=True).start()
+
     from costra.views import bp
 
     app.register_blueprint(bp)

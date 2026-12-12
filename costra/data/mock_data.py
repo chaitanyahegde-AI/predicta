@@ -195,7 +195,7 @@ COMPLEXITY_LEVELS = [
     {"value": 5, "label": "Novel", "help": "New algorithms, unproven tech, safety critical"},
 ]
 
-DEFAULT_BLENDED_RATE = 2_20_000   # INR per person-month, fully loaded
+DEFAULT_BLENDED_RATE = 85_000   # INR per person-month, fully loaded
 
 # =============================================================================
 # Cost model parameters (the mock stand-in for the trained model)
@@ -214,7 +214,7 @@ MODEL = {
                "Logistics": 1.00, "Public sector": 1.05, "Internal IT": 0.93},
     # Reference project used to explain cost drivers.
     "reference": {"function_points": 600, "complexity": 3, "dev_experience": 5.0, "methodology": "Hybrid",
-                  "volatility": 0.20, "integrations": 3, "team_size": 6, "blended_rate": DEFAULT_BLENDED_RATE},
+                  "volatility": 0.20, "integrations": 3, "team_size": 6, "blended_rate": 2_20_000},
     "infra_base_per_month": 35_000,
     "infra_per_person_month": 4_000,
     "pm_overhead": 0.10,

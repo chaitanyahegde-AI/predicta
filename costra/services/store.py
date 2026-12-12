@@ -1,13 +1,14 @@
 """
 Saved estimates and the lookup of anything that can be predicted ("subjects").
 
-Estimates are kept in a small JSON file (``instance/estimates.json``) so they
-survive a restart. Replace with your database or the model API's storage.
+Estimates live in SQLite (``instance/costra.db``), created on first run. An older
+``instance/estimates.json`` is imported once. Swap for your own database later.
 """
 
 from __future__ import annotations
 
 import json
+import sqlite3
 import threading
 from datetime import date
 from pathlib import Path
@@ -16,43 +17,61 @@ from costra.data import mock_data as mock
 from costra.services.estimator import EstimateInputs, inputs_from_project
 
 _lock = threading.Lock()
-_path: Path | None = None
+_db: Path | None = None
+
+
+def _connect() -> sqlite3.Connection:
+    con = sqlite3.connect(_db)
+    con.row_factory = sqlite3.Row
+    return con
 
 
 def init(instance_path: str) -> None:
-    global _path
+    global _db
     Path(instance_path).mkdir(parents=True, exist_ok=True)
-    _path = Path(instance_path) / "estimates.json"
+    _db = Path(instance_path) / "costra.db"
+    with _lock, _connect() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS estimates (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            id TEXT UNIQUE NOT NULL,
+            created TEXT NOT NULL,
+            inputs TEXT NOT NULL,      -- EstimateInputs as JSON
+            p50 INTEGER NOT NULL,
+            scale REAL NOT NULL DEFAULT 1.0,
+            source TEXT,               -- project or estimate it was re-estimated from
+            model TEXT                 -- which model produced it, as JSON
+        )""")
+        legacy = Path(instance_path) / "estimates.json"
+        if legacy.exists() and con.execute("SELECT COUNT(*) FROM estimates").fetchone()[0] == 0:
+            try:
+                for r in json.loads(legacy.read_text(encoding="utf-8")):
+                    con.execute("INSERT OR IGNORE INTO estimates(id, created, inputs, p50, scale, source) VALUES (?,?,?,?,?,?)",
+                                (r["id"], r["created"], json.dumps(r["inputs"]), r["p50"], r.get("scale", 1.0), r.get("source")))
+                legacy.rename(legacy.with_suffix(".json.imported"))
+            except (OSError, ValueError, KeyError):
+                pass
 
 
-def _load() -> list[dict]:
-    if _path is None or not _path.exists():
-        return []
-    try:
-        return json.loads(_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
-
-
-def _save(rows: list[dict]) -> None:
-    if _path is None:
-        return
-    _path.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+def _row(r: sqlite3.Row) -> dict:
+    return {"id": r["id"], "created": r["created"], "inputs": json.loads(r["inputs"]), "p50": r["p50"],
+            "scale": r["scale"], "source": r["source"], "model": json.loads(r["model"]) if r["model"] else None}
 
 
 def list_estimates() -> list[dict]:
-    with _lock:
-        return _load()
+    if _db is None:
+        return []
+    with _connect() as con:
+        return [_row(r) for r in con.execute("SELECT * FROM estimates ORDER BY seq")]
 
 
-def save_estimate(inputs: EstimateInputs, p50: int, scale: float = 1.0, source: str | None = None) -> str:
-    with _lock:
-        rows = _load()
-        next_no = 1001 + len(rows)
+def save_estimate(inputs: EstimateInputs, p50: int, scale: float = 1.0, source: str | None = None,
+                  model: dict | None = None) -> str:
+    with _lock, _connect() as con:
+        next_no = 1001 + con.execute("SELECT COUNT(*) FROM estimates").fetchone()[0]
         est_id = f"EST-{next_no}"
-        rows.append({"id": est_id, "created": date.today().isoformat(), "inputs": inputs.to_dict(), "p50": p50,
-                     "scale": round(scale, 6), "source": source})
-        _save(rows)
+        con.execute("INSERT INTO estimates(id, created, inputs, p50, scale, source, model) VALUES (?,?,?,?,?,?,?)",
+                    (est_id, date.today().isoformat(), json.dumps(inputs.to_dict()), int(p50), round(scale, 6),
+                     source, json.dumps(model) if model else None))
         return est_id
 
 
@@ -73,7 +92,7 @@ def get_subject(subject_id: str) -> dict | None:
                 "kind": "estimate", "id": row["id"], "name": row["inputs"]["name"], "owner": None,
                 "phase": "Estimate", "created": row["created"], "tech_stack_text": None,
                 "inputs": EstimateInputs(**row["inputs"]), "calibration": None,
-                "scale": row.get("scale", 1.0), "source": row.get("source"),
+                "scale": row.get("scale", 1.0), "source": row.get("source"), "model": row.get("model"),
             }
     return None
 

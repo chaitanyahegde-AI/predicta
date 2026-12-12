@@ -41,7 +41,7 @@
       </nav>
       <div class="hidden border-t border-line p-4 text-xs text-ink-2 xl:block">
         <p class="font-medium text-ink">Cost model v{{ model_meta.version }}</p>
-        <p class="mt-0.5">Trained on {{ model_meta.trained_on }} completed projects</p>
+        <p class="mt-0.5">{{ model_meta.name }} · trained on {{ model_meta.trained_on }} projects</p>
         <p class="mt-0.5">Data as of {{ as_of.day }} {{ as_of.strftime('%b %Y') }}</p>
       </div>
     </aside>

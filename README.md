@@ -48,7 +48,8 @@ py -m venv .venv
 $env:FLASK_DEBUG=1; .venv\Scripts\flask --app app run
 ```
 
-Saved estimates go to `instance/estimates.json` (not committed).
+Saved estimates go to `instance/costra.db` (SQLite, not committed). The cost models train
+when the app starts, in about two seconds.
 
 Preview loading and error states on any data screen by adding `?state=loading` or
 `?state=error` (for example `/?state=loading`, `/models?state=error`). Empty states:
@@ -70,9 +71,12 @@ costra/
   data/mock_data.py            ALL mock data (INR) — the only file to replace
   services/portfolio.py        Dashboard figures
   services/estimator.py        Cost model: prediction, range, overrun risk, drivers, savings ideas
-  services/insights.py         Model comparison metrics (MAE, RMSE, R²)
+  services/insights.py         Model comparison (real test-set metrics)
   services/history.py          Search, filter, sort and CSV export
-  services/store.py            Saved estimates (JSON in instance/)
+  services/store.py            Saved estimates (SQLite in instance/)
+  services/scoring.py          Picks the model that prices an estimate
+  ml/dataset.py                Training data: your CSV, or the synthetic generator
+  ml/models.py                 Training, test metrics, feature importance, predictions
   services/validation.py       Server-side form rules (mirrors the client)
   formatting.py                ₹ formatting with lakh/crore grouping
   views.py                     Routes
@@ -82,10 +86,40 @@ costra/
 docs/design-system.md          The approved design system
 ```
 
+## The cost models
+
+New estimates are priced by models trained with scikit-learn and XGBoost (`costra/ml/`):
+
+1. **Data.** If `instance/training_data.csv` exists, it is used. Otherwise 600 synthetic
+   projects are generated: a COCOMO-style cost, plus effects that formula doesn't know
+   about (noise, volatility × complexity, rate drift).
+2. **Training.** Linear regression (log-log), random forest and XGBoost all predict log(cost).
+   There is an 80/20 split stratified by domain, and the test set is used once.
+3. **Selection.** The model with the best test R² prices new estimates. COCOMO II (nominal
+   formula) is scored as a reference.
+4. **Fallback.** Inputs outside the training range, or plans far tighter than any training
+   project, use the parametric model instead. The result page says which model was used
+   and why.
+
+The parametric model still supplies the phase and role split, cost drivers, schedule check
+and savings ideas, scaled to the trained model's figure.
+
+> **The synthetic data shows that the method works. It is not evidence of real-world accuracy.**
+> Don't report its MAE or R² as real results. For a report, train on a documented dataset:
+> your organisation's history, or a properly licensed public set such as ISBSG.
+
+`instance/training_data.csv` needs at least 50 rows with these columns. `volatility` is a
+share (0.10–0.50), `actual_cost` is in rupees, and the text columns use the values from
+`costra/data/mock_data.py`:
+
+```
+function_points,team_size,duration_months,complexity,dev_experience,volatility,integrations,blended_rate,domain,methodology,stack,delivery,actual_cost
+```
+
 ## Connecting the real model
 
 Views never read `mock_data.py` directly. Replace the function bodies in
-`costra/services/` (start with `estimator.predict` and `insights.get_insights`) with calls
+`costra/services/` (start with `scoring.score` and `insights.get_insights`) with calls
 to your model's API and return the same shapes. Raise `ServiceError` on failure and the
 error state is shown automatically.
 
