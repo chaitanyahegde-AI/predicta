@@ -217,6 +217,20 @@
               {{ err("dev_experience") }}
             </div>
 
+            <fieldset class="sm:col-span-3" aria-describedby="help-ai err-ai_speedup">
+              <legend class="field-label">AI assistance</legend>
+              <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-5">
+                {% for a in ai_levels %}
+                <label class="choice">
+                  <input type="radio" name="ai_speedup" value="{{ '%g'|format(a.value) }}" {% if values.ai_speedup == '%g'|format(a.value) %}checked{% endif %}>
+                  <span class="choice-title">{{ a.label }}{% if a.value > 1 %} <span class="num text-ink-2">· {{ '%g'|format(a.value) }}×</span>{% endif %}</span><span class="choice-help">{{ a.help }}</span>
+                </label>
+                {% endfor %}
+              </div>
+              <p id="help-ai" class="field-help">How much faster coding gets. This is your assumption: the training data predates AI tools. Only coding (about {{ (ai_share * 100)|round|int }}% of effort) speeds up; requirements, testing and deployment don’t. The result shows the estimate with and without it.</p>
+              {{ err("ai_speedup") }}
+            </fieldset>
+
             <fieldset class="sm:col-span-3" aria-describedby="err-complexity">
               <legend class="field-label">Technical complexity</legend>
               <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-5">

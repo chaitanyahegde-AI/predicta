@@ -34,6 +34,7 @@
     stack: function (v) { return v ? "" : "Choose the main tech stack."; },
     methodology: function (v) { return v ? "" : "Choose a delivery methodology."; },
     delivery: function (v) { return v ? "" : "Choose how finished the software needs to be."; },
+    ai_speedup: function (v) { return v ? "" : "Choose how much AI assistance you’ll use."; },
     start: function (v) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? "" : "Enter the start month."; },
     budget: function (v) {
       if (!v) return "";
@@ -236,7 +237,7 @@
       [2, "Size & scope", [["Delivery level", meta.delivery[val("delivery")] || "—"], ["Size", size], ["Integrations", val("integrations")], ["Requirements volatility", meta.volatility[val("volatility")] || "—"]]],
       [3, "Team & schedule", [
         ["Team", val("team_size") + (val("team_size") === "1" ? " person" : " people")], ["Duration", val("duration_months") + (val("duration_months") === "1" ? " month" : " months")],
-        ["Experience", val("dev_experience") + " years average"], ["Complexity", meta.complexity[val("complexity")] || "—"],
+        ["Experience", val("dev_experience") + " years average"], ["AI assistance", meta.ai[val("ai_speedup")] || "None"], ["Complexity", meta.complexity[val("complexity")] || "—"],
         ["Cost per person-month", "₹" + fmt.groupIndian(num(val("blended_rate")) || 0)],
       ]],
     ];

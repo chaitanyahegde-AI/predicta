@@ -179,6 +179,19 @@ DELIVERY_LEVELS = [
 ]
 DEFAULT_DELIVERY = "production"
 
+# AI-assisted development: how much faster *coding* gets. This is the user's
+# assumption, not learned from data (the training datasets predate AI tools), and
+# it only speeds up the coding share of effort (AI_CODING_SHARE); requirements,
+# design reviews, testing sign-off and deployment take as long as before.
+AI_ASSIST_LEVELS = [
+    {"value": 1.0, "label": "None", "help": "Traditional development."},
+    {"value": 1.5, "label": "Autocomplete", "help": "Inline suggestions, e.g. Copilot-style."},
+    {"value": 2.0, "label": "Pair-programming", "help": "Chat assistant writes and explains code with you."},
+    {"value": 3.0, "label": "AI writes most code", "help": "You describe, review and test; AI writes."},
+    {"value": 5.0, "label": "AI agent builds", "help": "Agent builds features end to end; you direct and check."},
+]
+AI_CODING_SHARE = 0.55
+
 # Requirements volatility: expected share of requirements that change after kickoff.
 VOLATILITY_LEVELS = [
     {"key": "low", "label": "Low", "share": 0.10, "help": "Signed-off spec, regulatory or migration work"},

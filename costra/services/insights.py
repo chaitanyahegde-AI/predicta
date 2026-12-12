@@ -28,6 +28,7 @@ def get_insights() -> dict:
         "importance": s["importance"],
         "model_meta": ml.meta(),
         "unit": s["spec"].unit,
+        "by_source": s["by_source"],
         "kind": s["spec"].kind,
         "features": [s["spec"].labels[k] for k in s["spec"].numeric + s["spec"].categorical],
     }

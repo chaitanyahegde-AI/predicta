@@ -3,10 +3,11 @@ Training data for the models, and how each kind maps onto an estimate's inputs.
 
 Two kinds of data are supported:
 
-``effort`` (default): the bundled China dataset, 499 real completed projects from the
-    PROMISE repository (see ``costra/data/datasets/README.md``). The models learn
-    *effort* in person-months from size, duration, project type and resource level.
-    Costra then prices that effort with the estimate's rate and its adjustment factors.
+``effort`` (default): four public datasets of real completed projects, 788 in all
+    (China, Desharnais, Kitchenham, Maxwell; see ``costra/data/datasets/README.md``).
+    The models learn *effort* in person-months from size and duration (plus project
+    type and resource level where recorded). Costra then prices that effort with the
+    estimate's rate and its adjustment factors.
 
 ``cost``: your own ``instance/training_data.csv`` with one row per completed project
     and the columns in ``COST_COLUMNS``; ``actual_cost`` is the final cost in rupees.
@@ -21,7 +22,20 @@ from pathlib import Path
 from typing import Callable
 
 HOURS_PER_PM = 152  # COCOMO convention
-CHINA_CSV = Path(__file__).resolve().parent.parent / "data" / "datasets" / "china.csv"
+DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "datasets"
+DAYS_PER_MONTH = 30.4
+
+# The effort datasets, as shown on the Model insights screen.
+SOURCES = {
+    "china": {"name": "China", "origin": "China", "years": "1990s–2000s",
+              "about": "Projects from Chinese software companies"},
+    "desharnais": {"name": "Desharnais", "origin": "Canada", "years": "1983–1988",
+                   "about": "Business software from a Canadian software house"},
+    "kitchenham": {"name": "Kitchenham", "origin": "Not recorded", "years": "1990s",
+                   "about": "Development and maintenance projects from one outsourcing company"},
+    "maxwell": {"name": "Maxwell", "origin": "Finland", "years": "1985–1993",
+                "about": "Applications built for a large Finnish bank"},
+}
 
 COST_NUMERIC = ["function_points", "team_size", "duration_months", "complexity", "dev_experience",
                 "volatility", "integrations", "blended_rate"]
@@ -51,7 +65,7 @@ EFFORT_SPEC = Spec(
     kind="effort", numeric=["afp", "duration"], categorical=["dev_type", "resource"],
     labels={"afp": "Function points", "duration": "Project duration", "dev_type": "New build vs enhancement",
             "resource": "Resource level recorded"},
-    unit="pm", stratify="dev_type", from_inputs=_effort_features,
+    unit="pm", stratify="source", from_inputs=_effort_features,
 )
 
 COST_SPEC = Spec(
@@ -66,12 +80,29 @@ COST_SPEC = Spec(
 )
 
 
-def _china() -> list[dict]:
+def _read(name: str) -> list[dict]:
+    with (DATA_DIR / name).open(newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _effort_pool() -> list[dict]:
+    """All effort datasets in one shape. Effort is converted to person-months."""
     rows = []
-    with CHINA_CSV.open(newline="", encoding="utf-8") as fh:
-        for r in csv.DictReader(fh):
-            rows.append({"afp": float(r["AFP"]), "duration": float(r["Duration"]), "dev_type": r["DevType"],
-                         "resource": r["Resource"], "target": float(r["Effort"]) / HOURS_PER_PM})
+
+    def add(source, afp, duration, effort_hours, dev_type="Unknown", resource="Unknown"):
+        if afp > 0 and duration > 0 and effort_hours > 0:
+            rows.append({"afp": afp, "duration": duration, "dev_type": dev_type, "resource": resource,
+                         "source": source, "target": effort_hours / HOURS_PER_PM})
+
+    for r in _read("china.csv"):
+        add("china", float(r["AFP"]), float(r["Duration"]), float(r["Effort"]), r["DevType"], r["Resource"])
+    for r in _read("desharnais.csv"):
+        add("desharnais", float(r["PointsAjust"]), float(r["Length"]), float(r["Effort"]))
+    for r in _read("kitchenham.csv"):  # duration is recorded in days
+        add("kitchenham", float(r["Adjusted.function.points"]), float(r["Actual.duration"]) / DAYS_PER_MONTH,
+            float(r["Actual.effort"]))
+    for r in _read("maxwell.csv"):
+        add("maxwell", float(r["size_D"]), float(r["duration_D"]), float(r["effort_D"]))
     return rows
 
 
@@ -94,4 +125,4 @@ def load(instance_path: str | None) -> tuple[list[dict], str, Spec]:
         path = Path(instance_path) / "training_data.csv"
         if path.exists():
             return _cost_csv(path), f"{path.name} (your data)", COST_SPEC
-    return _china(), "China dataset, PROMISE repository", EFFORT_SPEC
+    return _effort_pool(), "4 public datasets, PROMISE repository", EFFORT_SPEC

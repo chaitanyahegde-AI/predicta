@@ -90,23 +90,38 @@ docs/design-system.md          The approved design system
 
 New estimates are priced by models trained with scikit-learn and XGBoost (`costra/ml/`).
 
-1. **Data.** By default they train on the **China dataset**: 499 real completed projects
-   with their actual effort, from the PROMISE repository. It's bundled in
-   `costra/data/datasets/`, with its source and columns described there.
+1. **Data.** **788 real completed projects** from four public datasets in the PROMISE
+   repository, bundled in `costra/data/datasets/` with sources and columns:
+
+   | Dataset | Origin | Projects |
+   |---|---|---|
+   | China | China | 499 |
+   | Desharnais | Canada | 81 |
+   | Kitchenham | One outsourcing company (country not recorded) | 145 |
+   | Maxwell | Finland (a bank) | 63 |
+
+   No free public dataset of Indian projects exists. ISBSG, which is paid, has Indian, US
+   and UK projects. The US datasets NASA93 and COCOMO81 measure size in lines of code and
+   don't record duration, so they can't be pooled with these.
 2. **Training.** Linear regression (log-log), random forest and XGBoost each predict
-   log(effort) from function points, duration, new build vs enhancement, and resource level.
-   There is an 80/20 split; random forest and XGBoost settings are chosen by 5-fold
-   cross-validation on the training set, and the test set is used once. COCOMO II (nominal
-   formula) is scored as a reference.
+   log(effort) from function points and duration (plus project type and resource level where
+   recorded). There is an 80/20 split stratified by dataset; random forest and XGBoost
+   settings are chosen by 5-fold cross-validation on the training set, and the test set is
+   used once. COCOMO II (nominal formula) is scored as a reference.
 3. **Pricing.** The best model by test R² predicts development effort. Costra adjusts it for
-   complexity, volatility, experience, delivery level, stack, domain and team coordination
-   (the dataset doesn't record these), then prices it with the estimate's rate.
+   complexity, volatility, experience, delivery level, stack, domain, team coordination and
+   AI assistance (none of which the datasets record), then prices it with the estimate's rate.
 4. **Fallback.** Inputs outside the training range use the parametric model. The result page
    says which model was used and why.
 
-Current held-out results: R² 0.555, MAE 13.5 person-months, Pred(25) 21% (best model:
-linear regression). These are in line with published results on this dataset. Uncalibrated
-COCOMO II overestimates these projects about sixfold.
+Held-out results (158 test projects): R² 0.499, median error 46%, Pred(25) 32%. The best
+model is linear regression, with XGBoost close behind. Uncalibrated COCOMO II overestimates
+these projects about 4–6 times.
+
+**AI assistance.** Step 3 asks how much faster coding gets with AI tools (none, 1.5×, 2×,
+3× or 5×). The datasets predate AI tools, so this is the user's assumption and is not
+learned. Only the coding share of effort (55%) speeds up, following Amdahl's law. The
+result page shows the estimate with and without it.
 
 **Your own data.** Put your organisation's cost history in `instance/training_data.csv` and
 restart, and the models learn cost in rupees from all the form's inputs instead. It needs at

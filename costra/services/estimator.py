@@ -44,6 +44,7 @@ class EstimateInputs:
     sizing_method: str = "fp"       # "fp" or "kloc" (how the user entered size)
     kloc: float | None = None
     delivery: str = "production"    # key in mock.DELIVERY_LEVELS
+    ai_speedup: float = 1.0         # coding speed-up from AI assistance (user's assumption)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -68,6 +69,8 @@ def _multipliers(i: EstimateInputs) -> dict[str, float]:
         "stack": STACKS[i.stack]["productivity"],
         "domain": m["domain"][i.domain],
         "delivery": DELIVERY[i.delivery]["effort"],
+        # Amdahl: only the coding share of effort speeds up.
+        "ai": (1 - mock.AI_CODING_SHARE) + mock.AI_CODING_SHARE / max(1.0, i.ai_speedup),
     }
 
 
@@ -127,6 +130,8 @@ def _drivers(i: EstimateInputs, c: dict, scale: float = 1.0) -> list[dict]:
         ("stack", "Tech stack", math.log(c["mult"]["stack"]), stack["name"]),
         ("domain", "Domain & compliance", math.log(c["mult"]["domain"]), i.domain),
         ("methodology", "Methodology", math.log(c["mult"]["methodology"]), i.methodology),
+        ("ai", "AI assistance", math.log(c["mult"]["ai"]),
+         f"Coding {i.ai_speedup:g}x faster (your assumption)" if i.ai_speedup > 1 else "None"),
         ("delivery", "Delivery level", math.log(c["mult"]["delivery"]),
          f'{DELIVERY[i.delivery]["label"]} vs production'),
         ("team", "Team coordination", math.log(c["coordination"] / (1 + 0.02 * max(0, ref["team_size"] - 5))),
@@ -313,6 +318,11 @@ def suggestions(i: EstimateInputs, scale: float, base_p50: float | None = None,
                       ("Less coordination overhead and idle time; watch for key-person risk."
                        if fewer else "Removes schedule pressure; needs faster onboarding."),
                       replace(i, team_size=best_team), 0.0, {"team_size": best_team}))
+
+    if i.ai_speedup < 2:
+        cands.append(("ai", "Use AI pair-programming",
+                      "Assumes coding gets 2x faster; requirements, testing and deployment don’t. Your assumption, not measured.",
+                      replace(i, ai_speedup=2.0), 0.0, {"ai_speedup": 2.0}))
 
     if i.delivery in ("production", "critical"):
         cands.append(("mvp", "Ship an MVP first",

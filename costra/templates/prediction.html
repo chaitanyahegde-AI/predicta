@@ -113,6 +113,17 @@
         <div><dt class="text-xs text-ink-2">Effort</dt><dd class="num mt-0.5 font-semibold">{{ pred.effort_pm|round|int }} person-months</dd></div>
         <div><dt class="text-xs text-ink-2">Monthly burn</dt><dd class="num mt-0.5 font-semibold">{{ pred.monthly_burn|inr_compact }}</dd></div>
       </dl>
+      {% if traditional %}
+      <div class="mt-4 rounded-(--radius-control) border border-line bg-surface-2 px-3 py-2.5 text-sm">
+        <p class="font-medium">With vs without AI assistance</p>
+        <dl class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div><dt class="text-xs text-ink-2">Traditional (no AI)</dt><dd class="num font-semibold">{{ traditional.p50|inr_compact }} · {{ traditional.effort_pm|round(1) }} PM</dd></div>
+          <div><dt class="text-xs text-ink-2">With AI ({{ "%g"|format(inputs.ai_speedup) }}× coding)</dt><dd class="num font-semibold">{{ pred.p50|inr_compact }} · {{ pred.effort_pm|round(1) }} PM</dd></div>
+          <div><dt class="text-xs text-ink-2">Difference</dt><dd class="num font-semibold text-under">−{{ (traditional.p50 - pred.p50)|inr_compact }} ({{ ((1 - pred.p50 / traditional.p50) * 100)|round|int }}%)</dd></div>
+        </dl>
+        <p class="mt-2 text-xs text-ink-2">At {{ inputs.team_size|people }}, the work takes about {{ "%.1f"|format(traditional.needed_months) }} months without AI and {{ "%.1f"|format(pred.needed_months) }} with it. The AI speed-up is your assumption; the trained models don’t include it.</p>
+      </div>
+      {% endif %}
     </article>
 
     <article class="card card-pad flex flex-col">
@@ -306,6 +317,7 @@
           ("Team", inputs.team_size|people ~ ", " ~ ("%g"|format(inputs.dev_experience)) ~ " yrs avg experience"),
           ("Duration", inputs.duration_months ~ " months"),
           ("Delivery level", delivery_label),
+          ("AI assistance", ai_label ~ ((" · coding " ~ ("%g"|format(inputs.ai_speedup)) ~ "× faster (your assumption)") if inputs.ai_speedup > 1 else "")),
           ("Complexity", inputs.complexity ~ " · " ~ complexity_label),
           ("Requirements volatility", volatility_label ~ " (~" ~ (inputs.volatility * 100)|round|int ~ "%)"),
           ("Integrations", inputs.integrations),

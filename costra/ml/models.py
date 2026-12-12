@@ -177,8 +177,22 @@ def _train() -> dict:
     importance = sorted(({"feature": spec.labels[k], "share": float(v / total)}
                          for k, v in zip(spec.numeric + spec.categorical, raw)), key=lambda f: f["share"], reverse=True)
 
+    # How the production model does on each dataset's share of the test set.
+    by_source = []
+    if spec.kind == "effort":
+        pred = best["_reg"].predict(Xte)
+        test_src = np.array([rows[i]["source"] for i in idx_test])
+        for key, info in dataset.SOURCES.items():
+            n_all = sum(1 for r in rows if r["source"] == key)
+            mask = test_src == key
+            rel = np.abs(pred[mask] - yte[mask]) / yte[mask] if mask.any() else np.array([])
+            by_source.append({**info, "key": key, "projects": n_all, "test": int(mask.sum()),
+                              "mdmre": float(np.median(rel) * 100) if rel.size else None,
+                              "within25": float((rel <= 0.25).mean() * 100) if rel.size else None})
+
     num = np.array([[r[k] for k in spec.numeric] for r in rows], dtype=float)
     return {
+        "by_source": by_source,
         "models": models, "production": best, "importance": importance, "source": source, "spec": spec,
         "n_total": len(rows), "n_train": len(idx_train), "n_test": len(idx_test),
         "trained_date": date.today().isoformat(),

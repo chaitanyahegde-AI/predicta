@@ -20,6 +20,7 @@
     dev_experience: function (v) { return "Avg experience " + v + " yrs"; },
     blended_rate: function (v) { return "Rate ₹" + fmt.groupIndian(v) + "/month"; },
     integrations: function (v) { return v + " integrations"; },
+    ai_speedup: function (v) { return "AI-assisted coding " + v + "×"; },
     delivery: function (v) { return { prototype: "Working prototype", mvp: "MVP first", production: "Production", critical: "High-scale" }[v] || v; },
   };
 
