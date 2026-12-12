@@ -1,0 +1,41 @@
+{# Lucide icon from the vendored sprite. Decorative by default (aria-hidden). #}
+{% macro icon(name, cls="icon", label=None) -%}
+<svg class="{{ cls }}" {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="{{ url_for('static', filename='icons/lucide-sprite.svg') }}#{{ name }}"/></svg>
+{%- endmacro %}
+
+{# Risk badge: icon + word, never colour alone. #}
+{% macro risk_badge(level) -%}
+{%- set spec = {
+  "low": ("badge-under", "circle-check", "Low risk"),
+  "medium": ("badge-on", "triangle-alert", "Medium risk"),
+  "high": ("badge-over", "octagon-alert", "High risk"),
+}[level] -%}
+<span class="badge {{ spec[0] }}">{{ icon(spec[1], "icon-sm") }}{{ spec[2] }}</span>
+{%- endmacro %}
+
+{# Budget status badge for under / on / over budget. #}
+{% macro status_badge(status) -%}
+{%- set spec = {
+  "under": ("badge-under", "trending-down", "Under budget"),
+  "on": ("badge-on", "minus", "On budget"),
+  "over": ("badge-over", "trending-up", "Over budget"),
+}[status] -%}
+<span class="badge {{ spec[0] }}">{{ icon(spec[1], "icon-sm") }}{{ spec[2] }}</span>
+{%- endmacro %}
+
+{# Signed variance with direction icon; colour follows budget status. #}
+{% macro variance_text(pct_value, status) -%}
+{%- set cls = {"under": "text-under", "on": "text-on", "over": "text-over"}[status] -%}
+<span class="num inline-flex items-center gap-1 font-medium {{ cls }}">
+  {%- if pct_value > 0 %}{{ icon("arrow-up-right", "icon-sm") }}{% elif pct_value < 0 %}{{ icon("arrow-down-right", "icon-sm") }}{% else %}{{ icon("minus", "icon-sm") }}{% endif -%}
+  {{ pct_value|pct(1, True) }}
+</span>
+{%- endmacro %}
+
+{# Chart / Table view switch for a chart card. #}
+{% macro view_toggle(target) -%}
+<div class="seg" role="group" aria-label="View">
+  <button type="button" class="seg-btn" aria-pressed="true" data-view-toggle="{{ target }}" data-view="chart">Chart</button>
+  <button type="button" class="seg-btn" aria-pressed="false" data-view-toggle="{{ target }}" data-view="table">Table</button>
+</div>
+{%- endmacro %}

@@ -1,10 +1,10 @@
-# COSTRA — Design System Proposal (draft, awaiting approval)
+# COSTRA — Design System (approved)
 
 *Cost Optimization through Smart Trend & Risk Analytics* — an intelligent predictive
 analytics framework for software project budget optimization.
 
 Generated with the UI UX Pro Max skill (`--design-system`, density 8, variance 3, motion 3),
-then adjusted for this product. Status: **proposal — not yet approved.**
+then adjusted for this product. Status: **approved 12 Dec 2026.**
 
 ## 1. Style
 Minimalism / Swiss-style app shell: sidebar → filter bar → KPI strip → primary table → detail panel.

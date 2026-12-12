@@ -1,0 +1,18 @@
+{
+  "name": "costra-assets",
+  "private": true,
+  "description": "Front-end build tooling only (Tailwind CSS). The app itself is Flask.",
+  "scripts": {
+    "build:css": "tailwindcss -i ./costra/static/css/input.css -o ./costra/static/css/app.css --minify",
+    "watch:css": "tailwindcss -i ./costra/static/css/input.css -o ./costra/static/css/app.css --watch",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/fira-code": "^5.3.1",
+    "@fontsource/fira-sans": "^5.3.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "chart.js": "^4.6.3",
+    "lucide-static": "^1.91.0",
+    "tailwindcss": "^4.3.5"
+  }
+}

@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, risk_badge, variance_text, view_toggle %}
+{% set page_title = "Dashboard" %}
+
+{% block content %}
+<div class="mx-auto max-w-[1440px]">
+
+  {# ------------------------------------------------------------ page header #}
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold tracking-tight">Portfolio overview</h1>
+      <p class="mt-0.5 text-sm text-ink-2">
+        {% if data %}{{ data.kpis.project_count }} active project{{ "" if data.kpis.project_count == 1 else "s" }} · {% endif %}as of {{ as_of.day }} {{ as_of.strftime('%b %Y') }}
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="{{ url_for('main.history') }}" class="btn btn-secondary">{{ icon("table-2") }}<span>All projects</span></a>
+      <a href="{{ url_for('main.new_estimate') }}" class="btn btn-primary">{{ icon("plus") }}<span>New estimate</span></a>
+    </div>
+  </div>
+
+  {# ------------------------------------------------------------ filters (one row, scope everything below) #}
+  <form method="get" action="{{ url_for('main.dashboard') }}" class="mt-5 flex flex-wrap items-end gap-2" data-autosubmit aria-label="Filter portfolio">
+    {% set selects = [
+      ("domain", "Domain", "All domains", options.domains, False),
+      ("methodology", "Methodology", "All methodologies", options.methodologies, False),
+      ("risk", "Risk", "Any risk", options.risks, True),
+    ] %}
+    {% for name, label, placeholder, opts, paired in selects %}
+      <div class="flex flex-col gap-1">
+        <label for="f-{{ name }}" class="label">{{ label }}</label>
+        <select id="f-{{ name }}" name="{{ name }}" class="select min-w-40">
+          <option value="">{{ placeholder }}</option>
+          {% for o in opts %}
+            {% set value = o[0] if paired else o %}{% set text = o[1] if paired else o %}
+            <option value="{{ value }}" {% if filters[name] == value %}selected{% endif %}>{{ text }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endfor %}
+    <noscript><button type="submit" class="btn btn-secondary">Apply</button></noscript>
+    {% if filters.active %}
+      <a href="{{ url_for('main.dashboard') }}" class="btn btn-ghost">{{ icon("filter-x") }}Clear filters</a>
+    {% endif %}
+  </form>
+
+  {% if error %}
+    {# ---------------------------------------------------------- error state #}
+    <div class="card mt-5 flex flex-col items-center px-6 py-14 text-center" role="alert">
+      <span class="grid h-10 w-10 place-items-center rounded-full bg-over-soft text-over">{{ icon("octagon-alert", "h-5 w-5") }}</span>
+      <h2 class="mt-3 text-base font-semibold">Couldn’t load the portfolio</h2>
+      <p class="mt-1 max-w-md text-sm text-ink-2">{{ error }} Your projects and estimates are safe. Try again in a moment; if it keeps happening, check the model service status.</p>
+      <a href="{{ url_for('main.dashboard', domain=filters.domain or None, methodology=filters.methodology or None, risk=filters.risk or None) }}" class="btn btn-primary mt-4">{{ icon("refresh-cw") }}Try again</a>
+    </div>
+
+  {% elif loading_preview %}
+    {# ---------------------------------------------------------- loading state (stable skeleton, no layout shift) #}
+    <div aria-busy="true" aria-live="polite">
+      <span class="sr-only">Loading portfolio…</span>
+      <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {% for _ in range(4) %}
+        <div class="card card-pad h-[132px]"><div class="skeleton h-3 w-24"></div><div class="skeleton mt-4 h-7 w-36"></div><div class="skeleton mt-4 h-3 w-40"></div></div>
+        {% endfor %}
+      </div>
+      <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div class="card card-pad xl:col-span-2"><div class="skeleton h-4 w-48"></div><div class="skeleton mt-6 h-[280px] w-full"></div></div>
+        <div class="card card-pad"><div class="skeleton h-4 w-40"></div><div class="skeleton mt-6 h-[280px] w-full"></div></div>
+      </div>
+      <div class="card card-pad mt-4"><div class="skeleton h-4 w-40"></div>{% for _ in range(5) %}<div class="skeleton mt-5 h-5 w-full"></div>{% endfor %}</div>
+    </div>
+
+  {% elif not data.projects %}
+    {# ---------------------------------------------------------- empty state #}
+    <div class="card mt-5 flex flex-col items-center px-6 py-14 text-center">
+      <span class="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-ink-2">{{ icon("folder-open", "h-5 w-5") }}</span>
+      {% if filters.active %}
+        <h2 class="mt-3 text-base font-semibold">No projects match these filters</h2>
+        <p class="mt-1 max-w-md text-sm text-ink-2">Try a different domain or methodology, or clear the filters to see the whole portfolio.</p>
+        <a href="{{ url_for('main.dashboard') }}" class="btn btn-secondary mt-4">{{ icon("filter-x") }}Clear filters</a>
+      {% else %}
+        <h2 class="mt-3 text-base font-semibold">No projects yet</h2>
+        <p class="mt-1 max-w-md text-sm text-ink-2">Create your first estimate to start tracking predicted cost against budget.</p>
+        <a href="{{ url_for('main.new_estimate') }}" class="btn btn-primary mt-4">{{ icon("plus") }}New estimate</a>
+      {% endif %}
+    </div>
+
+  {% else %}
+    {% set k = data.kpis %}
+    {% set prev_month = "Nov" %}
+    {% set chart_h = [data.variance|length * 26 + 48, 320]|max %}
+
+    {# ---------------------------------------------------------- KPI cards #}
+    <section class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
+
+      {# Total budget #}
+      <article class="card card-pad flex flex-col">
+        <div class="flex items-center justify-between">
+          <h2 class="label">Total budget</h2>
+          <span class="text-ink-3">{{ icon("wallet") }}</span>
+        </div>
+        <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight" data-countup="{{ k.total_budget }}" data-format="inr">{{ k.total_budget|inr_compact }}</p>
+        <p class="mt-1 text-xs text-ink-2">Approved across {{ k.project_count }} project{{ "" if k.project_count == 1 else "s" }}</p>
+        <div class="mt-auto pt-3 text-xs text-ink-2">
+          {% if k.delta %}
+            {% if k.delta.total_budget == 0 %}No change vs {{ prev_month }}{% else %}<span class="num font-medium text-ink">{{ "+" if k.delta.total_budget > 0 }}{{ k.delta.total_budget|inr_compact }}</span> vs {{ prev_month }}{% endif %}
+          {% else %}Filtered view{% endif %}
+        </div>
+      </article>
+
+      {# Predicted cost #}
+      <article class="card card-pad flex flex-col">
+        <div class="flex items-center justify-between">
+          <h2 class="label">Predicted cost at completion</h2>
+          <span class="text-ink-3">{{ icon("target") }}</span>
+        </div>
+        <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight" data-countup="{{ k.predicted_cost }}" data-format="inr">{{ k.predicted_cost|inr_compact }}</p>
+        <p class="mt-1 text-xs text-ink-2">80% range <span class="num text-ink">{{ k.predicted_p10|inr_compact }} – {{ k.predicted_p90|inr_compact }}</span></p>
+        <div class="mt-auto pt-3 text-xs text-ink-2">
+          {% if k.delta %}
+            {% set d = k.delta.predicted_cost %}
+            <span class="num inline-flex items-center gap-0.5 font-medium {{ 'text-over' if d > 0 else 'text-under' if d < 0 else 'text-ink' }}">
+              {{ icon("arrow-up-right" if d > 0 else "arrow-down-right" if d < 0 else "minus", "icon-sm") }}{{ "+" if d > 0 }}{{ d|inr_compact }}
+            </span> vs {{ prev_month }}
+          {% else %}Filtered view{% endif %}
+        </div>
+      </article>
+
+      {# Variance #}
+      {% set vcls = {"under": "text-under", "on": "text-on", "over": "text-over"}[k.variance_status] %}
+      <article class="card card-pad flex flex-col">
+        <div class="flex items-center justify-between">
+          <h2 class="label">Variance vs budget</h2>
+          <span class="text-ink-3">{{ icon("percent") }}</span>
+        </div>
+        <p class="mt-2 flex items-center gap-1.5 text-[28px] leading-9 font-semibold tracking-tight {{ vcls }}">
+          {{ icon("trending-up" if k.variance_pct > 0 else "trending-down", "h-6 w-6") }}
+          <span data-countup="{{ '%.2f'|format(k.variance_pct) }}" data-format="pct-signed">{{ k.variance_pct|pct(1, True) }}</span>
+        </p>
+        <p class="mt-1 text-xs text-ink-2">
+          <span class="num font-medium text-ink">{{ k.variance_abs|abs|inr_compact }}</span> {{ "over" if k.variance_abs > 0 else "under" }} budget
+        </p>
+        <div class="mt-auto pt-3 text-xs text-ink-2">
+          {% if k.delta %}
+            {% set d = k.delta.variance_pct %}
+            <span class="num font-medium {{ 'text-over' if d > 0 else 'text-under' }}">{{ "+" if d > 0 else "−" }}{{ "%.1f"|format(d|abs) }} pts</span> vs {{ prev_month }}
+          {% else %}Filtered view{% endif %}
+        </div>
+      </article>
+
+      {# Projects at risk #}
+      <article class="card card-pad flex flex-col">
+        <div class="flex items-center justify-between">
+          <h2 class="label">Projects at risk</h2>
+          <span class="text-ink-3" title="At risk = overrun probability of {{ thresholds.at_risk }}% or more">{{ icon("shield-alert") }}</span>
+        </div>
+        <p class="mt-2 text-[28px] leading-9 font-semibold tracking-tight">
+          <span data-countup="{{ k.at_risk }}" data-format="int">{{ k.at_risk }}</span><span class="ml-1 text-base font-medium text-ink-2">of {{ k.project_count }}</span>
+        </p>
+        <p class="mt-1 text-xs text-ink-2"><span class="num font-medium text-ink">{{ k.at_risk_exposure|inr_compact }}</span> predicted overrun<span class="sr-only">. A project is at risk when its overrun probability is {{ thresholds.at_risk }}% or more.</span></p>
+        {% set total = k.project_count %}
+        <div class="mt-auto pt-3">
+          <div class="flex h-1.5 gap-0.5 overflow-hidden rounded-full" role="img"
+               aria-label="Budget status: {{ k.by_status.under }} under, {{ k.by_status.on }} on, {{ k.by_status.over }} over budget">
+            {% for s, cls in [("under", "bg-under"), ("on", "bg-on"), ("over", "bg-over")] if k.by_status[s] %}
+              <span class="{{ cls }} h-full" style="width: {{ k.by_status[s] / total * 100 }}%"></span>
+            {% endfor %}
+          </div>
+          <p class="mt-1.5 flex flex-wrap gap-x-3 text-xs text-ink-2">
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-under"></span>{{ k.by_status.under }} under</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-on"></span>{{ k.by_status.on }} on</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-over"></span>{{ k.by_status.over }} over</span>
+          </p>
+        </div>
+      </article>
+    </section>
+
+    {# ---------------------------------------------------------- charts #}
+    <section class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+
+      {# Predicted vs actual #}
+      <article class="card xl:col-span-2" aria-labelledby="trend-title">
+        <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
+          <div>
+            <h2 id="trend-title" class="text-sm font-semibold">Predicted vs actual cost</h2>
+            <p class="mt-0.5 text-xs text-ink-2">Cumulative portfolio spend. Shaded area is the 80% forecast range.</p>
+          </div>
+          {{ view_toggle("trend") }}
+        </header>
+        <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
+          <li class="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-accent)" stroke-width="2"/></svg>Actual</li>
+          <li class="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-ink)" stroke-width="2" stroke-dasharray="4 3"/></svg>Predicted</li>
+          <li class="inline-flex items-center gap-1.5"><svg width="16" height="8" aria-hidden="true"><line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-ink-3)" stroke-width="1.5"/></svg>Planned budget</li>
+          <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-4 rounded-sm" style="background: color-mix(in srgb, var(--c-accent) 18%, transparent)"></span>80% range</li>
+        </ul>
+        <div class="px-2 pt-2 pb-3" data-view-panel="trend" data-panel="chart">
+          <div class="relative" style="height: {{ chart_h }}px">
+            <div class="skeleton absolute inset-2" data-chart-skeleton></div>
+            <canvas id="trend-chart" role="img" aria-label="Line chart of cumulative actual, predicted and planned portfolio cost by month. Use the Table view for exact values."></canvas>
+          </div>
+        </div>
+        <div class="hidden max-h-[340px] overflow-auto border-t border-line" data-view-panel="trend" data-panel="table">
+          <table class="table-data">
+            <caption class="sr-only">Cumulative portfolio cost by month</caption>
+            <thead class="sticky top-0 bg-surface"><tr><th scope="col">Month</th><th scope="col" class="text-right">Planned</th><th scope="col" class="text-right">Actual</th><th scope="col" class="text-right">Predicted</th><th scope="col" class="text-right">80% range</th></tr></thead>
+            <tbody>
+              {% for label in data.trend.labels %}
+              {% set i = loop.index0 %}
+              <tr>
+                <th scope="row" class="h-10 border-b border-line px-3 text-left font-normal">{{ label }}{% if i == data.trend.as_of_position %} <span class="text-ink-2">(today)</span>{% endif %}</th>
+                <td class="num h-10 text-right">{{ data.trend.plan[i]|inr_compact }}</td>
+                <td class="num h-10 text-right">{{ data.trend.actual[i]|inr_compact if data.trend.actual[i] is not none else "—" }}</td>
+                <td class="num h-10 text-right">{{ data.trend.predicted[i]|inr_compact }}</td>
+                <td class="num h-10 text-right text-ink-2">{% if data.trend.p10[i] is not none and i > data.trend.as_of_position %}{{ data.trend.p10[i]|inr_compact }} – {{ data.trend.p90[i]|inr_compact }}{% else %}—{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      {# Variance by project #}
+      <article class="card" aria-labelledby="var-title">
+        <header class="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
+          <div>
+            <h2 id="var-title" class="text-sm font-semibold">Variance by project</h2>
+            <p class="mt-0.5 text-xs text-ink-2">Predicted cost vs approved budget</p>
+          </div>
+          {{ view_toggle("variance") }}
+        </header>
+        <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 text-xs text-ink-2" aria-label="Legend">
+          <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-under"></span>Under</li>
+          <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-on"></span>On budget (−{{ thresholds.under }}% to +{{ thresholds.over }}%)</li>
+          <li class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-over"></span>Over</li>
+        </ul>
+        <div class="px-2 pt-2 pb-3" data-view-panel="variance" data-panel="chart">
+          <div class="relative" style="height: {{ chart_h }}px">
+            <div class="skeleton absolute inset-2" data-chart-skeleton></div>
+            <canvas id="variance-chart" role="img" aria-label="Horizontal bar chart of each project's predicted cost variance against budget, in percent. Use the Table view for exact values."></canvas>
+          </div>
+        </div>
+        <div class="hidden max-h-[420px] overflow-auto border-t border-line" data-view-panel="variance" data-panel="table">
+          <table class="table-data">
+            <caption class="sr-only">Variance by project</caption>
+            <thead class="sticky top-0 bg-surface"><tr><th scope="col">Project</th><th scope="col" class="text-right">Variance</th><th scope="col" class="text-right">Amount</th></tr></thead>
+            <tbody>
+              {% for r in data.variance %}
+              <tr><th scope="row" class="h-10 border-b border-line px-3 text-left font-normal">{{ r.name }}</th>
+                <td class="h-10 text-right">{{ variance_text(r.variance_pct, r.status) }}</td>
+                <td class="num h-10 text-right">{{ "+" if r.variance_abs > 0 }}{{ r.variance_abs|inr_compact }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    {# ---------------------------------------------------------- recent projects #}
+    <section class="card mt-4" aria-labelledby="recent-title">
+      <header class="flex items-center justify-between gap-3 px-4 py-3.5">
+        <div>
+          <h2 id="recent-title" class="text-sm font-semibold">Recently updated projects</h2>
+          <p class="mt-0.5 text-xs text-ink-2">Select a project to see its full prediction</p>
+        </div>
+        <a href="{{ url_for('main.history') }}" class="btn btn-ghost -mr-2">View all{{ icon("arrow-right") }}</a>
+      </header>
+
+      {# Desktop / tablet table #}
+      <div class="hidden overflow-x-auto border-t border-line md:block">
+        <table class="table-data">
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              <th scope="col" class="hidden lg:table-cell">Owner</th>
+              <th scope="col">Phase</th>
+              <th scope="col" class="text-right">Budget</th>
+              <th scope="col" class="text-right">Predicted</th>
+              <th scope="col" class="text-right">Variance</th>
+              <th scope="col">Overrun probability</th>
+              <th scope="col">Risk</th>
+              <th scope="col" class="hidden text-right xl:table-cell">Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in data.recent %}
+            {% set href = url_for('main.prediction', project=p.id) %}
+            {% set mcls = {"low": "bg-under", "medium": "bg-on", "high": "bg-over"}[p.risk] %}
+            <tr data-href="{{ href }}">
+              <td>
+                <a href="{{ href }}" class="font-medium text-ink hover:text-accent hover:underline">{{ p.name }}</a>
+                <div class="text-xs text-ink-2"><span class="font-mono text-[11px]">{{ p.id }}</span> · {{ p.domain }}</div>
+              </td>
+              <td class="hidden text-ink-2 lg:table-cell">{{ p.owner }}</td>
+              <td class="text-ink-2">{{ p.phase }}</td>
+              <td class="num text-right">{{ p.budget|inr_compact }}</td>
+              <td class="num text-right font-medium">{{ p.predicted|inr_compact }}</td>
+              <td class="text-right">{{ variance_text(p.variance_pct, p.status) }}</td>
+              <td>
+                <div class="flex items-center gap-2">
+                  <div class="meter" aria-hidden="true"><span class="{{ mcls }}" style="width: {{ (p.overrun_prob * 100)|round|int }}%"></span></div>
+                  <span class="num w-9 text-right">{{ (p.overrun_prob * 100)|round|int }}%</span>
+                </div>
+              </td>
+              <td>{{ risk_badge(p.risk) }}</td>
+              <td class="num hidden text-right text-ink-2 xl:table-cell">{{ p.updated|short_date }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {# Mobile list #}
+      <ul class="divide-y divide-line border-t border-line md:hidden">
+        {% for p in data.recent %}
+        <li>
+          <a href="{{ url_for('main.prediction', project=p.id) }}" class="block px-4 py-3 hover:bg-surface-2">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="truncate font-medium">{{ p.name }}</p>
+                <p class="text-xs text-ink-2"><span class="font-mono text-[11px]">{{ p.id }}</span> · {{ p.phase }}</p>
+              </div>
+              {{ risk_badge(p.risk) }}
+            </div>
+            <div class="mt-2 flex items-center justify-between text-xs">
+              <span class="text-ink-2">Predicted <span class="num font-medium text-ink">{{ p.predicted|inr_compact }}</span> of {{ p.budget|inr_compact }}</span>
+              {{ variance_text(p.variance_pct, p.status) }}
+            </div>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <script type="application/json" id="dashboard-data">{{ {"trend": data.trend, "variance": data.variance}|tojson }}</script>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+  {% if data and data.projects and not loading_preview %}
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+  {% endif %}
+{% endblock %}
