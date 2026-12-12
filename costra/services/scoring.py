@@ -21,7 +21,7 @@ from costra.ml import models as ml
 from costra.services import store
 import math
 
-from costra.services.estimator import EstimateInputs, _core
+from costra.services.estimator import EstimateInputs, _core, scale_for_total
 
 def score(i: EstimateInputs, source: str | None = None) -> tuple[float, dict]:
     """(scale for ``estimator.predict``, description of the model used)."""
@@ -41,4 +41,4 @@ def score(i: EstimateInputs, source: str | None = None) -> tuple[float, dict]:
         adjusted_pm = nominal_pm * math.prod(core["mult"].values()) * core["coordination"]
         info["nominal_pm"] = round(nominal_pm, 1)
         return adjusted_pm / core["effort"], info
-    return ml.predict(i) / core["total"], info
+    return scale_for_total(core, ml.predict(i)), info

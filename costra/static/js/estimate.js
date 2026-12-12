@@ -35,6 +35,11 @@
     methodology: function (v) { return v ? "" : "Choose a delivery methodology."; },
     delivery: function (v) { return v ? "" : "Choose how finished the software needs to be."; },
     ai_speedup: function (v) { return v ? "" : "Choose how much AI assistance you’ll use."; },
+    ai_tool_cost: function (v) {
+      if (!v) return "";
+      var n = num(v);
+      return (n === null || isNaN(n) || n < 0 || n > 200000 || Math.round(n) !== n) ? "Enter the monthly AI tool cost per person in rupees, 0 to 2,00,000." : "";
+    },
     start: function (v) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? "" : "Enter the start month."; },
     budget: function (v) {
       if (!v) return "";
@@ -237,7 +242,7 @@
       [2, "Size & scope", [["Delivery level", meta.delivery[val("delivery")] || "—"], ["Size", size], ["Integrations", val("integrations")], ["Requirements volatility", meta.volatility[val("volatility")] || "—"]]],
       [3, "Team & schedule", [
         ["Team", val("team_size") + (val("team_size") === "1" ? " person" : " people")], ["Duration", val("duration_months") + (val("duration_months") === "1" ? " month" : " months")],
-        ["Experience", val("dev_experience") + " years average"], ["AI assistance", meta.ai[val("ai_speedup")] || "None"], ["Complexity", meta.complexity[val("complexity")] || "—"],
+        ["Experience", val("dev_experience") + " years average"], ["AI assistance", meta.ai[val("ai_speedup")] || "None"], ["AI tools", "₹" + fmt.groupIndian(num(val("ai_tool_cost")) || 0) + " per person per month"], ["Complexity", meta.complexity[val("complexity")] || "—"],
         ["Cost per person-month", "₹" + fmt.groupIndian(num(val("blended_rate")) || 0)],
       ]],
     ];
@@ -358,6 +363,20 @@
   if (form.querySelector('[aria-invalid="true"]')) {
     furthest = total - 1;
   }
+  /* Suggest a subscription amount when an AI level is picked, until the user types their own. */
+  var aiCost = $("[data-ai-cost]");
+  if (aiCost) {
+    aiCost.addEventListener("input", function () { aiCost.dataset.touched = "1"; });
+    if (aiCost.value && aiCost.value !== "0") aiCost.dataset.touched = "1";
+    $$('input[name="ai_speedup"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        if (aiCost.dataset.touched || !(r.value in meta.aiToolHint)) return;
+        aiCost.value = String(meta.aiToolHint[r.value]);
+        aiCost.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  }
+
   render();
   updatePreview();
   var summary = $("[data-error-summary]");

@@ -68,13 +68,15 @@ def _form_context(values: dict, errors: dict | None = None, step: int = 1):
         "values": values, "errors": errors or {}, "step": step,
         "domains": mock_data.DOMAINS, "methodologies": mock_data.METHODOLOGIES,
         "stacks": mock_data.TECH_STACKS, "volatility_levels": mock_data.VOLATILITY_LEVELS,
-        "complexity_levels": mock_data.COMPLEXITY_LEVELS, "delivery_levels": mock_data.DELIVERY_LEVELS, "ai_levels": mock_data.AI_ASSIST_LEVELS, "ai_share": mock_data.AI_CODING_SHARE, "default_rate": mock_data.DEFAULT_BLENDED_RATE,
+        "complexity_levels": mock_data.COMPLEXITY_LEVELS, "delivery_levels": mock_data.DELIVERY_LEVELS, "ai_levels": mock_data.AI_ASSIST_LEVELS, "ai_share": mock_data.AI_CODING_SHARE,
+        "ai_default_tool_cost": mock_data.AI_DEFAULT_TOOL_COST, "default_rate": mock_data.DEFAULT_BLENDED_RATE,
         "meta": {
             "stackNames": {s["key"]: s["name"] for s in mock_data.TECH_STACKS},
             "locPerFp": {s["key"]: s["loc_per_fp"] for s in mock_data.TECH_STACKS},
             "volatility": {v["key"]: f'{v["label"]} (~{round(v["share"] * 100)}%)' for v in mock_data.VOLATILITY_LEVELS},
             "complexity": {str(c["value"]): f'{c["value"]} · {c["label"]}' for c in mock_data.COMPLEXITY_LEVELS},
             "delivery": {d["key"]: d["label"] for d in mock_data.DELIVERY_LEVELS},
+            "aiToolHint": {f"{k:g}": v for k, v in mock_data.AI_TOOL_COST_HINT.items()},
             "ai": {f'{a["value"]:g}': (a["label"] + (f' ({a["value"]:g}x coding)' if a["value"] > 1 else "")) for a in mock_data.AI_ASSIST_LEVELS},
             "steps": ["Project basics", "Size & scope", "Team & schedule", "Review"],
         },
@@ -149,7 +151,9 @@ def prediction_detail(subject_id: str):
         complexity_label=next(c["label"] for c in mock_data.COMPLEXITY_LEVELS if c["value"] == i.complexity),
         delivery_label=next(d["label"] for d in mock_data.DELIVERY_LEVELS if d["key"] == i.delivery),
         ai_label=next((a["label"] for a in mock_data.AI_ASSIST_LEVELS if a["value"] == i.ai_speedup), "None"),
-        traditional=(estimator.predict(replace(i, ai_speedup=1.0), scale=pred["scale"]) if i.ai_speedup > 1 else None),
+        traditional=(estimator.predict(replace(i, ai_speedup=1.0, ai_tool_cost=0), scale=pred["scale"])
+                     if i.ai_speedup > 1 or i.ai_tool_cost else None),
+        ai_tools_total=i.ai_tool_cost * i.team_size * i.duration_months,
     )
 
 
@@ -160,7 +164,7 @@ def _scenario_payload(subject: dict, changes: dict) -> dict:
     base = estimator.predict(base_inputs, scale=subject.get("scale", 1.0), calibration=subject["calibration"])
     scale = base["scale"]
     allowed = {"team_size": int, "duration_months": int, "function_points": int, "volatility": float,
-               "dev_experience": float, "blended_rate": int, "integrations": int}
+               "dev_experience": float, "blended_rate": int, "integrations": int, "ai_tool_cost": int}
     clean = {}
     for k, cast in allowed.items():
         if k in changes and changes[k] is not None:

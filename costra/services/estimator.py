@@ -45,6 +45,7 @@ class EstimateInputs:
     kloc: float | None = None
     delivery: str = "production"    # key in mock.DELIVERY_LEVELS
     ai_speedup: float = 1.0         # coding speed-up from AI assistance (user's assumption)
+    ai_tool_cost: int = 0           # AI tool subscriptions, rupees per person per month
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -101,13 +102,15 @@ def _core(i: EstimateInputs) -> dict:
              * DELIVERY[i.delivery]["infra"])
     licences = STACKS[i.stack]["licence_per_month"] * i.duration_months
     pm = m["pm_overhead"] * labour
-    total = labour + infra + licences + pm
+    ai_tools = i.ai_tool_cost * i.team_size * i.duration_months
+    total = labour + infra + licences + pm + ai_tools
     sigma = _clamp(0.09 + 0.025 * (i.complexity - 1) + 0.35 * i.volatility
                    + 0.15 * max(0.0, min(compression, MAX_COMPRESSION) - 1) - 0.006 * min(i.dev_experience, 10), 0.07, 0.38)
     return {
         "b": b, "mult": mult, "effort": effort, "billed": billed, "coordination": coordination,
         "needed_months": needed_months, "compression": compression, "premium": premium,
-        "labour": labour, "infra": infra, "licences": licences, "pm": pm, "total": total, "sigma": sigma,
+        "labour": labour, "infra": infra, "licences": licences, "pm": pm, "ai_tools": ai_tools,
+        "fixed": infra + licences + ai_tools, "total": total, "sigma": sigma,
     }
 
 
@@ -151,16 +154,28 @@ def _drivers(i: EstimateInputs, c: dict, scale: float = 1.0) -> list[dict]:
     return out
 
 
+def _scaled_total(c: dict, scale: float) -> float:
+    """Total cost with ``scale`` applied to effort-driven costs only (labour and PM).
+    Fixed costs (hosting, licences, AI subscriptions) are real prices and are not scaled."""
+    return (c["labour"] + c["pm"]) * scale + c["fixed"]
+
+
+def scale_for_total(c: dict, target_total: float) -> float:
+    """The scale that makes ``_scaled_total`` equal ``target_total``."""
+    return max(0.05, (target_total - c["fixed"]) / (c["labour"] + c["pm"]))
+
+
 def predict(i: EstimateInputs, scale: float = 1.0, calibration: dict | None = None) -> dict:
     """
-    Predict cost for ``i``. ``scale`` multiplies every rupee figure (used to keep
-    variants of a calibrated project consistent). ``calibration`` pins the
+    Predict cost for ``i``. ``scale`` multiplies effort and the effort-driven costs
+    (labour, PM); fixed costs are real prices and are added as they are. It keeps
+    variants of a calibrated or ML-priced estimate consistent. ``calibration`` pins the
     headline P50/P10/P90 and overrun probability to known values.
     """
     c = _core(i)
     if calibration:
-        scale = calibration["p50"] / c["total"]
-    p50 = c["total"] * scale
+        scale = scale_for_total(c, calibration["p50"])
+    p50 = _scaled_total(c, scale)
     sigma = c["sigma"]
     p10 = p50 * math.exp(-Z90 * sigma)
     p90 = p50 * math.exp(Z90 * sigma)
@@ -184,9 +199,11 @@ def predict(i: EstimateInputs, scale: float = 1.0, calibration: dict | None = No
     resources = [{"name": k, "cost": labour * v / total_share} for k, v in roles.items()]
     resources += [
         {"name": "Project management", "cost": c["pm"] * scale},
-        {"name": "Cloud & infrastructure", "cost": c["infra"] * scale},
-        {"name": "Licences", "cost": c["licences"] * scale},
+        {"name": "Cloud & infrastructure", "cost": c["infra"]},
+        {"name": "Licences", "cost": c["licences"]},
     ]
+    if c["ai_tools"]:
+        resources.append({"name": "AI tools", "cost": c["ai_tools"]})
     for r in resources:
         r["share"] = r["cost"] / p50
     resources.sort(key=lambda r: r["cost"], reverse=True)
@@ -282,12 +299,12 @@ def cost_curve(i: EstimateInputs, scale: float) -> dict:
     lo = max(2, round(i.duration_months * 0.5))
     hi = min(60, max(lo + 4, round(i.duration_months * 1.7)))
     months = list(range(lo, hi + 1))
-    costs = [round(_core(replace(i, duration_months=d))["total"] * scale) for d in months]
+    costs = [round(_scaled_total(_core(replace(i, duration_months=d)), scale)) for d in months]
     return {"months": months, "p50": costs}
 
 
 def _p50(i: EstimateInputs, scale: float) -> float:
-    return _core(i)["total"] * scale
+    return _scaled_total(_core(i), scale)
 
 
 def suggestions(i: EstimateInputs, scale: float, base_p50: float | None = None,
@@ -320,9 +337,10 @@ def suggestions(i: EstimateInputs, scale: float, base_p50: float | None = None,
                       replace(i, team_size=best_team), 0.0, {"team_size": best_team}))
 
     if i.ai_speedup < 2:
+        tool = i.ai_tool_cost or mock.AI_DEFAULT_TOOL_COST
         cands.append(("ai", "Use AI pair-programming",
-                      "Assumes coding gets 2x faster; requirements, testing and deployment don’t. Your assumption, not measured.",
-                      replace(i, ai_speedup=2.0), 0.0, {"ai_speedup": 2.0}))
+                      f"Assumes coding gets 2x faster (your assumption) and adds ₹{tool:,} per person per month for the tool.",
+                      replace(i, ai_speedup=2.0, ai_tool_cost=tool), 0.0, {"ai_speedup": 2.0, "ai_tool_cost": tool}))
 
     if i.delivery in ("production", "critical"):
         cands.append(("mvp", "Ship an MVP first",

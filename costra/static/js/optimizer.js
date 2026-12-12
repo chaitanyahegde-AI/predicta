@@ -21,6 +21,7 @@
     blended_rate: function (v) { return "Rate ₹" + fmt.groupIndian(v) + "/month"; },
     integrations: function (v) { return v + " integrations"; },
     ai_speedup: function (v) { return "AI-assisted coding " + v + "×"; },
+    ai_tool_cost: function (v) { return "AI tools ₹" + fmt.groupIndian(v) + "/person/month"; },
     delivery: function (v) { return { prototype: "Working prototype", mvp: "MVP first", production: "Production", critical: "High-scale" }[v] || v; },
   };
 

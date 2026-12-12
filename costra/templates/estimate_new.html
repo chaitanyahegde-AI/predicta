@@ -231,6 +231,16 @@
               {{ err("ai_speedup") }}
             </fieldset>
 
+            <div class="sm:col-span-3 sm:max-w-sm">
+              <label for="ai_tool_cost" class="field-label">AI tool subscription <span class="font-normal text-ink-2">per person per month</span></label>
+              <div class="relative mt-1.5">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-2" aria-hidden="true">₹</span>
+                <input id="ai_tool_cost" name="ai_tool_cost" type="text" inputmode="numeric" class="input pl-7" value="{{ values.ai_tool_cost }}" autocomplete="off" aria-describedby="help-ai-cost err-ai_tool_cost" {{ invalid("ai_tool_cost") }} data-ai-cost>
+              </div>
+              <p id="help-ai-cost" class="field-help">What you pay for AI tools such as Claude or Copilot, e.g. {{ "₹{:,}".format(ai_default_tool_cost) }}. Added to the cost for every person, every month. 0 if none.</p>
+              {{ err("ai_tool_cost") }}
+            </div>
+
             <fieldset class="sm:col-span-3" aria-describedby="err-complexity">
               <legend class="field-label">Technical complexity</legend>
               <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-5">

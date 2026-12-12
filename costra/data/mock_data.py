@@ -191,6 +191,9 @@ AI_ASSIST_LEVELS = [
     {"value": 5.0, "label": "AI agent builds", "help": "Agent builds features end to end; you direct and check."},
 ]
 AI_CODING_SHARE = 0.55
+AI_DEFAULT_TOOL_COST = 2_000  # rupees per person per month, a typical paid AI assistant plan
+# Suggested subscription per level (the user can type their own figure).
+AI_TOOL_COST_HINT = {1.0: 0, 1.5: 1_000, 2.0: 2_000, 3.0: 2_000, 5.0: 8_000}
 
 # Requirements volatility: expected share of requirements that change after kickoff.
 VOLATILITY_LEVELS = [

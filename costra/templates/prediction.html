@@ -115,12 +115,14 @@
       </dl>
       {% if traditional %}
       <div class="mt-4 rounded-(--radius-control) border border-line bg-surface-2 px-3 py-2.5 text-sm">
-        <p class="font-medium">With vs without AI assistance</p>
+        <p class="font-medium">With vs without AI</p>
         <dl class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div><dt class="text-xs text-ink-2">Traditional (no AI)</dt><dd class="num font-semibold">{{ traditional.p50|inr_compact }} · {{ traditional.effort_pm|round(1) }} PM</dd></div>
-          <div><dt class="text-xs text-ink-2">With AI ({{ "%g"|format(inputs.ai_speedup) }}× coding)</dt><dd class="num font-semibold">{{ pred.p50|inr_compact }} · {{ pred.effort_pm|round(1) }} PM</dd></div>
-          <div><dt class="text-xs text-ink-2">Difference</dt><dd class="num font-semibold text-under">−{{ (traditional.p50 - pred.p50)|inr_compact }} ({{ ((1 - pred.p50 / traditional.p50) * 100)|round|int }}%)</dd></div>
+          <div><dt class="text-xs text-ink-2">With AI ({{ "%g"|format(inputs.ai_speedup) }}× coding{% if ai_tools_total %}, tools included{% endif %})</dt><dd class="num font-semibold">{{ pred.p50|inr_compact }} · {{ pred.effort_pm|round(1) }} PM</dd></div>
+          {% set diff = traditional.p50 - pred.p50 %}
+          <div><dt class="text-xs text-ink-2">Difference</dt><dd class="num font-semibold {{ 'text-under' if diff >= 0 else 'text-over' }}">{{ "−" if diff >= 0 else "+" }}{{ diff|abs|inr_compact }} ({{ "saves" if diff >= 0 else "costs" }} {{ ((diff|abs) / traditional.p50 * 100)|round|int }}%{{ "" if diff >= 0 else " more" }})</dd></div>
         </dl>
+        {% if ai_tools_total %}<p class="mt-2 text-xs text-ink-2">Includes AI tools: <span class="num font-medium text-ink">{{ ai_tools_total|inr }}</span> (₹{{ inputs.ai_tool_cost|group_indian }} × {{ inputs.team_size|people }} × {{ inputs.duration_months|months }}).</p>{% endif %}
         <p class="mt-2 text-xs text-ink-2">At {{ inputs.team_size|people }}, the work takes about {{ "%.1f"|format(traditional.needed_months) }} months without AI and {{ "%.1f"|format(pred.needed_months) }} with it. The AI speed-up is your assumption; the trained models don’t include it.</p>
       </div>
       {% endif %}
@@ -317,6 +319,7 @@
           ("Team", inputs.team_size|people ~ ", " ~ ("%g"|format(inputs.dev_experience)) ~ " yrs avg experience"),
           ("Duration", inputs.duration_months ~ " months"),
           ("Delivery level", delivery_label),
+          ("AI tools", ("₹" ~ inputs.ai_tool_cost|group_indian ~ " per person per month") if inputs.ai_tool_cost else "None"),
           ("AI assistance", ai_label ~ ((" · coding " ~ ("%g"|format(inputs.ai_speedup)) ~ "× faster (your assumption)") if inputs.ai_speedup > 1 else "")),
           ("Complexity", inputs.complexity ~ " · " ~ complexity_label),
           ("Requirements volatility", volatility_label ~ " (~" ~ (inputs.volatility * 100)|round|int ~ "%)"),

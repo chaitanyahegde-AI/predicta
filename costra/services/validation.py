@@ -12,7 +12,7 @@ VOLATILITY = {v["key"]: v["share"] for v in mock.VOLATILITY_LEVELS}
 
 # Which step each field lives on, so the form can reopen at the first error.
 FIELD_STEP = {
-    "delivery": 2, "ai_speedup": 3, "name": 1, "domain": 1, "methodology": 1, "stack": 1, "start": 1, "budget": 1,
+    "delivery": 2, "ai_speedup": 3, "ai_tool_cost": 3, "name": 1, "domain": 1, "methodology": 1, "stack": 1, "start": 1, "budget": 1,
     "sizing_method": 2, "function_points": 2, "kloc": 2, "integrations": 2, "volatility": 2,
     "team_size": 3, "duration_months": 3, "dev_experience": 3, "complexity": 3, "blended_rate": 3,
 }
@@ -23,7 +23,7 @@ def default_values() -> dict:
     y, m = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
     return {
         "source": "", "name": "", "domain": "", "methodology": "Agile", "stack": "", "start": f"{y}-{m:02d}", "budget": "",
-        "sizing_method": "fp", "delivery": mock.DEFAULT_DELIVERY, "ai_speedup": "1", "function_points": "", "kloc": "", "integrations": "3", "volatility": "medium",
+        "sizing_method": "fp", "delivery": mock.DEFAULT_DELIVERY, "ai_speedup": "1", "ai_tool_cost": "0", "function_points": "", "kloc": "", "integrations": "3", "volatility": "medium",
         "team_size": "", "duration_months": "", "dev_experience": "5", "complexity": "3",
         "blended_rate": f"{mock.DEFAULT_BLENDED_RATE:,}".replace(",", ""),
     }
@@ -32,7 +32,7 @@ def default_values() -> dict:
 def values_from_inputs(i: EstimateInputs) -> dict:
     vol_key = min(VOLATILITY, key=lambda k: abs(VOLATILITY[k] - i.volatility))
     return {
-        "delivery": i.delivery, "ai_speedup": f"{i.ai_speedup:g}", "name": i.name, "domain": i.domain, "methodology": i.methodology, "stack": i.stack, "start": i.start,
+        "delivery": i.delivery, "ai_speedup": f"{i.ai_speedup:g}", "ai_tool_cost": str(i.ai_tool_cost), "name": i.name, "domain": i.domain, "methodology": i.methodology, "stack": i.stack, "start": i.start,
         "budget": str(i.budget or ""), "sizing_method": i.sizing_method,
         "function_points": str(i.function_points), "kloc": "" if i.kloc is None else f"{i.kloc:g}",
         "integrations": str(i.integrations), "volatility": vol_key, "team_size": str(i.team_size),
@@ -133,6 +133,10 @@ def parse(form) -> tuple[EstimateInputs | None, dict, dict]:
     if ai not in {a["value"] for a in mock.AI_ASSIST_LEVELS}:
         errors["ai_speedup"] = "Choose how much AI assistance you’ll use."
 
+    tool = _num(values["ai_tool_cost"] or "0")
+    if tool is None or tool != tool or tool < 0 or tool > 2_00_000 or round(tool) != tool:
+        errors["ai_tool_cost"] = "Enter the monthly AI tool cost per person in rupees, 0 to 2,00,000."
+
     cx = _num(values["complexity"])
     if cx not in (1, 2, 3, 4, 5):
         errors["complexity"] = "Choose a complexity level."
@@ -148,6 +152,6 @@ def parse(form) -> tuple[EstimateInputs | None, dict, dict]:
         start=values["start"], function_points=fp, integrations=integrations,
         volatility=VOLATILITY[values["volatility"]], team_size=team, duration_months=duration,
         dev_experience=round(exp, 1), complexity=int(cx), blended_rate=rate, budget=budget,
-        sizing_method=method, kloc=kloc, delivery=values["delivery"], ai_speedup=float(ai or 1),
+        sizing_method=method, kloc=kloc, delivery=values["delivery"], ai_speedup=float(ai or 1), ai_tool_cost=int(tool or 0),
     )
     return inputs, {}, values
