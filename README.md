@@ -48,6 +48,12 @@ py -m venv .venv
 $env:FLASK_DEBUG=1; .venv\Scripts\flask --app app run
 ```
 
+When the app starts, the terminal shows a COSTRA start-up screen: a loading bar while the
+models train, then the logo and a summary. Set `COSTRA_NO_BANNER=1` to turn it off, or
+`NO_COLOR=1` for plain text.
+
+![Terminal start-up screen](docs/screenshots/terminal-banner.png)
+
 Saved estimates go to `instance/costra.db` (SQLite, not committed). The cost models train
 when the app starts, in about two seconds.
 

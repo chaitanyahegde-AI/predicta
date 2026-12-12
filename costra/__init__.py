@@ -15,11 +15,16 @@ def create_app() -> Flask:
 
     import threading
 
+    from costra import banner
     from costra.ml import models as ml
 
     ml.init(app.instance_path)
-    # Train in the background so the first page load doesn't wait for it.
-    threading.Thread(target=ml.state, daemon=True).start()
+    # The debug reloader's watcher process never serves pages: skip training there.
+    if not banner.is_reloader_watcher():
+        training = threading.Thread(target=ml.state, daemon=True)
+        training.start()
+        if banner.should_show():
+            banner.show(training, banner.startup_summary())
 
     from costra.views import bp
 
