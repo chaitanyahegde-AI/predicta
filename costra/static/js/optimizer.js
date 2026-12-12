@@ -291,7 +291,7 @@
     var v = state[key];
     if (key === "scope_pct") {
       out.textContent = v + "% · " + fmt.groupIndian(Math.round(base.function_points * v / 100)) + " FP";
-    } else out.textContent = v + (key === "team_size" ? " people" : " months");
+    } else out.textContent = v + (key === "team_size" ? (v === 1 ? " person" : " people") : (v === 1 ? " month" : " months"));
   }
 
   function setSlider(key, value) {

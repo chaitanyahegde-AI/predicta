@@ -235,7 +235,7 @@
       ]],
       [2, "Size & scope", [["Delivery level", meta.delivery[val("delivery")] || "—"], ["Size", size], ["Integrations", val("integrations")], ["Requirements volatility", meta.volatility[val("volatility")] || "—"]]],
       [3, "Team & schedule", [
-        ["Team", val("team_size") + " people"], ["Duration", val("duration_months") + " months"],
+        ["Team", val("team_size") + (val("team_size") === "1" ? " person" : " people")], ["Duration", val("duration_months") + (val("duration_months") === "1" ? " month" : " months")],
         ["Experience", val("dev_experience") + " years average"], ["Complexity", meta.complexity[val("complexity")] || "—"],
         ["Cost per person-month", "₹" + fmt.groupIndian(num(val("blended_rate")) || 0)],
       ]],

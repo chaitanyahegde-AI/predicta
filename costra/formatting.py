@@ -59,6 +59,14 @@ def variance(x: float, digits: int = 1) -> str:
     return pct(x, digits, True)
 
 
+def people(n: int) -> str:
+    return f"{n} person" if n == 1 else f"{n} people"
+
+
+def months(n: int) -> str:
+    return f"{n} month" if n == 1 else f"{n} months"
+
+
 def short_date(iso: str) -> str:
     d = date.fromisoformat(iso)
     return f"{d.day} {d.strftime('%b')}"
@@ -71,3 +79,5 @@ def register(app) -> None:
     app.jinja_env.filters["short_date"] = short_date
     app.jinja_env.filters["group_indian"] = group_indian
     app.jinja_env.filters["variance"] = variance
+    app.jinja_env.filters["people"] = people
+    app.jinja_env.filters["months"] = months

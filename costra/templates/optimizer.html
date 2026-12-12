@@ -31,7 +31,7 @@
           <h2 id="levers-title" class="text-sm font-semibold">Levers</h2>
           <button type="button" class="btn btn-ghost -mr-2 h-8 px-2 text-xs" data-reset disabled>{{ icon("rotate-ccw", "icon-sm") }}Reset</button>
         </header>
-        <p class="px-4 pt-1 text-xs text-ink-2">Baseline: {{ inputs.team_size }} people, {{ inputs.duration_months }} months, {{ inputs.function_points|group_indian }} function points.</p>
+        <p class="px-4 pt-1 text-xs text-ink-2">Baseline: {{ inputs.team_size|people }}, {{ inputs.duration_months|months }}, {{ inputs.function_points|group_indian }} function points.</p>
 
         {% set b = payload.base %}
         <div class="space-y-6 px-4 pt-5 pb-5">
