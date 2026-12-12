@@ -195,6 +195,7 @@ COMPLEXITY_LEVELS = [
     {"value": 5, "label": "Novel", "help": "New algorithms, unproven tech, safety critical"},
 ]
 
+PORTFOLIO_BLENDED_RATE = 2_20_000  # rate the portfolio projects above were budgeted at
 DEFAULT_BLENDED_RATE = 85_000   # INR per person-month, fully loaded
 
 # =============================================================================

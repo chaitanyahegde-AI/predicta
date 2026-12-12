@@ -374,5 +374,5 @@ def inputs_from_project(p: dict) -> EstimateInputs:
         start=p["start"], function_points=p["function_points"], integrations=extra["integrations"],
         volatility=extra["volatility"], team_size=p["team_size"], duration_months=p["duration_months"],
         dev_experience=p["dev_experience"], complexity=p["complexity"],
-        blended_rate=mock.DEFAULT_BLENDED_RATE, budget=p["budget"], kloc=p.get("kloc"),
+        blended_rate=mock.PORTFOLIO_BLENDED_RATE, budget=p["budget"], kloc=p.get("kloc"),
     )
