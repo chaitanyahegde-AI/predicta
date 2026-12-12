@@ -46,6 +46,16 @@
   </div>
   {% endif %}
 
+  {% if pred.feasibility %}
+  {% set f = pred.feasibility %}
+  <div class="mt-4 flex items-start gap-2 rounded-(--radius-control) border border-over-line bg-over-soft px-3 py-2.5 text-sm" role="alert">
+    {{ icon("triangle-alert", "icon mt-0.5 shrink-0 text-over") }}
+    <p><span class="font-medium text-over">This plan can’t be delivered as entered.</span>
+      <span class="text-ink-2">{{ inputs.function_points|group_indian }} function points is about {{ f.effort_pm|round|int|group_indian }} person-months of work, but {{ inputs.team_size }} people for {{ inputs.duration_months }} months gives {{ f.capacity_pm|group_indian }}. The cost below assumes the work gets done; check the size, team and timeline.</span>
+      <a class="font-medium text-accent underline underline-offset-2" href="{{ url_for('main.new_estimate', **({'from': subject.id})) }}">Edit inputs</a></p>
+  </div>
+  {% endif %}
+
   {% set budget = inputs.budget %}
   {% set prob = pred.overrun_prob %}
   {% set level = "high" if prob is not none and prob >= 0.6 else "medium" if prob is not none and prob >= 0.3 else "low" %}
@@ -63,7 +73,7 @@
           {% set st = "under" if pred.variance_pct <= -thresholds.under else "over" if pred.variance_pct > thresholds.over else "on" %}
           <div class="text-right">
             {{ status_badge(st) }}
-            <p class="mt-1 text-xs text-ink-2"><span class="num font-medium text-ink">{{ pred.variance_pct|pct(1, True) }}</span> vs budget of {{ budget|inr_compact }}</p>
+            <p class="mt-1 text-xs text-ink-2"><span class="num font-medium text-ink">{{ pred.variance_pct|variance }}</span>{% if pred.variance_pct >= 200 %} of{% else %} vs budget of{% endif %} {{ budget|inr_compact }}</p>
           </div>
         {% endif %}
       </div>
@@ -121,7 +131,7 @@
           <tbody>
             {% for label, v in [("50% confident", pred.p50), ("80% confident", pred.p80), ("90% confident", pred.p90)] %}
             <tr class="border-t border-line"><th scope="row" class="py-1.5 text-left font-normal text-ink-2">{{ label }}</th><td class="num py-1.5 text-right font-medium">{{ v|inr_compact }}</td>
-              <td class="num w-20 py-1.5 text-right text-xs text-ink-2">{% if budget %}{{ ((v / budget - 1) * 100)|pct(0, True) }}{% endif %}</td></tr>
+              <td class="num w-20 py-1.5 text-right text-xs text-ink-2">{% if budget %}{{ ((v / budget - 1) * 100)|variance(0) }}{% endif %}</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -160,7 +170,13 @@
       </dl>
       <div class="mt-4 rounded-(--radius-control) border px-3 py-2.5 text-sm
         {{ 'border-over-line bg-over-soft' if comp > 1.1 else 'border-on-line bg-on-soft' if comp > 1.0 else 'border-under-line bg-under-soft' if comp > 0.8 else 'border-on-line bg-on-soft' }}">
-        {% if comp > 1.1 %}
+        {% if pred.feasibility %}
+          {% set f = pred.feasibility %}
+          <p class="flex items-center gap-1.5 font-medium text-over">{{ icon("triangle-alert", "icon-sm") }}Not feasible as planned</p>
+          <p class="mt-1 text-ink-2">The work is about {{ f.effort_pm|round|int|group_indian }} person-months; {{ inputs.team_size }} people for {{ inputs.duration_months }} months give {{ f.capacity_pm|group_indian }}.
+          {% if f.team_needed %}Plan about {{ f.team_needed }} people for {{ inputs.duration_months }} months, or about {{ f.months_needed }} months with {{ inputs.team_size }} people.
+          {% else %}No team size fits {{ inputs.duration_months }} months: even {{ f.fastest_team }} people would need about {{ f.fastest_months }} months. Cut scope or split it into phases.{% endif %}</p>
+        {% elif comp > 1.1 %}
           <p class="flex items-center gap-1.5 font-medium text-over">{{ icon("clock", "icon-sm") }}Schedule is compressed</p>
           <p class="mt-1 text-ink-2">The work needs about {{ ((comp - 1) * 100)|round|int }}% more time than planned. Expect overtime and contractor premiums.</p>
         {% elif comp > 1.0 %}
@@ -282,6 +298,7 @@
           ("Tech stack", subject.tech_stack_text or stack.name),
           ("Team", inputs.team_size ~ " people, " ~ ("%g"|format(inputs.dev_experience)) ~ " yrs avg experience"),
           ("Duration", inputs.duration_months ~ " months"),
+          ("Delivery level", delivery_label),
           ("Complexity", inputs.complexity ~ " · " ~ complexity_label),
           ("Requirements volatility", volatility_label ~ " (~" ~ (inputs.volatility * 100)|round|int ~ "%)"),
           ("Integrations", inputs.integrations),

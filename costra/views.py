@@ -67,12 +67,13 @@ def _form_context(values: dict, errors: dict | None = None, step: int = 1):
         "values": values, "errors": errors or {}, "step": step,
         "domains": mock_data.DOMAINS, "methodologies": mock_data.METHODOLOGIES,
         "stacks": mock_data.TECH_STACKS, "volatility_levels": mock_data.VOLATILITY_LEVELS,
-        "complexity_levels": mock_data.COMPLEXITY_LEVELS, "default_rate": mock_data.DEFAULT_BLENDED_RATE,
+        "complexity_levels": mock_data.COMPLEXITY_LEVELS, "delivery_levels": mock_data.DELIVERY_LEVELS, "default_rate": mock_data.DEFAULT_BLENDED_RATE,
         "meta": {
             "stackNames": {s["key"]: s["name"] for s in mock_data.TECH_STACKS},
             "locPerFp": {s["key"]: s["loc_per_fp"] for s in mock_data.TECH_STACKS},
             "volatility": {v["key"]: f'{v["label"]} (~{round(v["share"] * 100)}%)' for v in mock_data.VOLATILITY_LEVELS},
             "complexity": {str(c["value"]): f'{c["value"]} · {c["label"]}' for c in mock_data.COMPLEXITY_LEVELS},
+            "delivery": {d["key"]: d["label"] for d in mock_data.DELIVERY_LEVELS},
             "steps": ["Project basics", "Size & scope", "Team & schedule", "Review"],
         },
     }
@@ -112,7 +113,8 @@ def api_quick_estimate():
         return jsonify({"ready": False, "missing": sorted(k for k in errors if k in needed)})
     p = estimator.predict(inputs, scale=store.source_scale(request.form.get("source") or None))
     return jsonify({"ready": True, "p10": p["p10"], "p50": p["p50"], "p90": p["p90"],
-                    "overrun_prob": p["overrun_prob"], "function_points": inputs.function_points})
+                    "overrun_prob": p["overrun_prob"], "function_points": inputs.function_points,
+                    "feasibility": p["feasibility"]})
 
 
 # --------------------------------------------------------------------------- prediction result
@@ -142,6 +144,7 @@ def prediction_detail(subject_id: str):
         volatility_label=next(v["label"] for v in mock_data.VOLATILITY_LEVELS
                               if abs(v["share"] - i.volatility) < 0.051),
         complexity_label=next(c["label"] for c in mock_data.COMPLEXITY_LEVELS if c["value"] == i.complexity),
+        delivery_label=next(d["label"] for d in mock_data.DELIVERY_LEVELS if d["key"] == i.delivery),
     )
 
 
@@ -160,6 +163,8 @@ def _scenario_payload(subject: dict, changes: dict) -> dict:
                 clean[k] = cast(changes[k])
             except (TypeError, ValueError):
                 continue
+    if changes.get("delivery") in {d["key"] for d in mock_data.DELIVERY_LEVELS}:
+        clean["delivery"] = changes["delivery"]
     clean["team_size"] = min(200, max(1, clean.get("team_size", base_inputs.team_size)))
     clean["duration_months"] = min(60, max(1, clean.get("duration_months", base_inputs.duration_months)))
     clean["function_points"] = max(20, clean.get("function_points", base_inputs.function_points))

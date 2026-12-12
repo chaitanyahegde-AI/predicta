@@ -22,6 +22,7 @@ Z80 = 0.8416   # z-score for P80
 Z90 = 1.2816   # z-score for P10 / P90
 
 STACKS = {s["key"]: s for s in mock.TECH_STACKS}
+DELIVERY = {d["key"]: d for d in mock.DELIVERY_LEVELS}
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class EstimateInputs:
     budget: int | None = None
     sizing_method: str = "fp"       # "fp" or "kloc" (how the user entered size)
     kloc: float | None = None
+    delivery: str = "production"    # key in mock.DELIVERY_LEVELS
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -65,7 +67,11 @@ def _multipliers(i: EstimateInputs) -> dict[str, float]:
         "integrations": max(0.88, 1 + 0.03 * (i.integrations - 3)),
         "stack": STACKS[i.stack]["productivity"],
         "domain": m["domain"][i.domain],
+        "delivery": DELIVERY[i.delivery]["effort"],
     }
+
+
+MAX_COMPRESSION = 1.5   # work needing more than 1.5x the planned time cannot be crashed into it
 
 
 def _core(i: EstimateInputs) -> dict:
@@ -79,18 +85,22 @@ def _core(i: EstimateInputs) -> dict:
     needed_months = effort / i.team_size
     compression = needed_months / i.duration_months
     if compression > 1:
-        premium = 1 + 0.35 * (compression - 1)       # overtime, contractors, rework
+        # Overtime, contractors, rework. Beyond MAX_COMPRESSION the plan is not
+        # feasible at all: the premium stops growing and the result is flagged
+        # instead (see ``feasibility``), rather than billing an impossible plan.
+        premium = 1 + 0.35 * (min(compression, MAX_COMPRESSION) - 1)
         billed = effort * premium
     else:
         premium = 1.0
         billed = max(effort, 0.85 * i.team_size * i.duration_months)  # paid but idle capacity
     labour = billed * i.blended_rate
-    infra = (m["infra_base_per_month"] + m["infra_per_person_month"] * i.team_size) * i.duration_months
+    infra = ((m["infra_base_per_month"] + m["infra_per_person_month"] * i.team_size) * i.duration_months
+             * DELIVERY[i.delivery]["infra"])
     licences = STACKS[i.stack]["licence_per_month"] * i.duration_months
     pm = m["pm_overhead"] * labour
     total = labour + infra + licences + pm
     sigma = _clamp(0.09 + 0.025 * (i.complexity - 1) + 0.35 * i.volatility
-                   + 0.15 * max(0.0, compression - 1) - 0.006 * min(i.dev_experience, 10), 0.07, 0.38)
+                   + 0.15 * max(0.0, min(compression, MAX_COMPRESSION) - 1) - 0.006 * min(i.dev_experience, 10), 0.07, 0.38)
     return {
         "b": b, "mult": mult, "effort": effort, "billed": billed, "coordination": coordination,
         "needed_months": needed_months, "compression": compression, "premium": premium,
@@ -117,6 +127,8 @@ def _drivers(i: EstimateInputs, c: dict, scale: float = 1.0) -> list[dict]:
         ("stack", "Tech stack", math.log(c["mult"]["stack"]), stack["name"]),
         ("domain", "Domain & compliance", math.log(c["mult"]["domain"]), i.domain),
         ("methodology", "Methodology", math.log(c["mult"]["methodology"]), i.methodology),
+        ("delivery", "Delivery level", math.log(c["mult"]["delivery"]),
+         f'{DELIVERY[i.delivery]["label"]} vs production'),
         ("team", "Team coordination", math.log(c["coordination"] / (1 + 0.02 * max(0, ref["team_size"] - 5))),
          f"{i.team_size} people vs {ref['team_size']} typical"),
         ("schedule", "Schedule fit", math.log(c["billed"] / c["effort"]),
@@ -177,6 +189,7 @@ def predict(i: EstimateInputs, scale: float = 1.0, calibration: dict | None = No
     phases = [{"name": k, "cost": p50 * v, "share": v} for k, v in mock.PHASE_SPLIT[i.methodology].items()]
 
     variance_pct = (p50 / i.budget - 1) * 100 if i.budget else None
+    compression = c["needed_months"] * scale / i.duration_months
     return {
         "p50": round(p50), "p10": round(p10), "p80": round(p80), "p90": round(p90), "sigma": sigma,
         "overrun_prob": overrun_prob,
@@ -184,12 +197,44 @@ def predict(i: EstimateInputs, scale: float = 1.0, calibration: dict | None = No
         # Effort and schedule follow the same calibration as cost.
         "effort_pm": c["effort"] * scale,
         "needed_months": c["needed_months"] * scale,
-        "compression": c["needed_months"] * scale / i.duration_months,
+        "compression": compression,
+        "feasibility": feasibility(i, scale) if compression > MAX_COMPRESSION else None,
         "monthly_burn": p50 / i.duration_months,
         "phases": phases,
         "resources": resources,
         "drivers": _drivers(i, c, scale),
         "scale": scale,
+    }
+
+
+def feasibility(i: EstimateInputs, scale: float = 1.0) -> dict:
+    """
+    For a plan that cannot be delivered as set: the team that would fit the
+    planned timeline, and the timeline that would fit the planned team.
+    ``team_needed`` is None when adding people can no longer shorten the work.
+    """
+    m = mock.MODEL
+    b = m["b_base"] + m["b_per_complexity"] * (i.complexity - 3)
+    e0 = m["a"] * i.function_points ** b * math.prod(_multipliers(i).values()) * scale
+    team_needed = None
+    for t in range(1, 501):
+        if e0 * (1 + 0.02 * max(0, t - 5)) / t <= i.duration_months:
+            team_needed = t
+            break
+    effort = e0 * (1 + 0.02 * max(0, i.team_size - 5))
+    # Shortest realistic timeline with a team of up to 50 people.
+    best_t, best_months = i.team_size, effort / i.team_size
+    for t in range(i.team_size, 51):
+        months = e0 * (1 + 0.02 * max(0, t - 5)) / t
+        if months < best_months:
+            best_t, best_months = t, months
+    return {
+        "effort_pm": effort,
+        "capacity_pm": i.team_size * i.duration_months,
+        "months_needed": math.ceil(effort / i.team_size),
+        "team_needed": team_needed,
+        "fastest_team": best_t,
+        "fastest_months": math.ceil(best_months),
     }
 
 
@@ -255,7 +300,11 @@ def suggestions(i: EstimateInputs, scale: float, base_p50: float | None = None,
 
     best_team, best_cost = i.team_size, base
     for t in range(max(2, i.team_size // 3), min(200, i.team_size * 2) + 1):
-        cost = _p50(replace(i, team_size=t), scale)
+        alt = replace(i, team_size=t)
+        # Never suggest a team that leaves the schedule tighter than it already is.
+        if _core(alt)["compression"] > max(1.0, c["compression"]) + 1e-9:
+            continue
+        cost = _p50(alt, scale)
         if cost < best_cost - 1:
             best_team, best_cost = t, cost
     if best_team != i.team_size:
@@ -264,6 +313,11 @@ def suggestions(i: EstimateInputs, scale: float, base_p50: float | None = None,
                       ("Less coordination overhead and idle time; watch for key-person risk."
                        if fewer else "Removes schedule pressure; needs faster onboarding."),
                       replace(i, team_size=best_team), 0.0, {"team_size": best_team}))
+
+    if i.delivery in ("production", "critical"):
+        cands.append(("mvp", "Ship an MVP first",
+                      "Launch a smaller-scale first version; harden and scale it once usage is proven.",
+                      replace(i, delivery="mvp"), 0.0, {"delivery": "mvp"}))
 
     fp = round(i.function_points * 0.85)
     cands.append(("scope", "Defer 15% of scope to a later release",

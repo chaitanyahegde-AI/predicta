@@ -111,7 +111,8 @@
           var area = chart.chartArea;
           // Flip to the other side of the bar's base when the label would leave the plot.
           if (neg && bar.x - 6 - w < area.left) { neg = false; ctx.fillText(label, bar.base + 6, bar.y); ctx.restore(); return; }
-          if (!neg && bar.x + 6 + w > area.right + 44) { ctx.textAlign = "right"; ctx.fillText(label, bar.base - 6, bar.y); ctx.restore(); return; }
+          // Bar runs to the edge: write the label inside its end, in white.
+          if (!neg && bar.x + 6 + w > area.right + 44) { ctx.textAlign = "right"; ctx.fillStyle = "#FFFFFF"; ctx.fillText(label, bar.x - 6, bar.y); ctx.restore(); return; }
           ctx.textAlign = neg ? "right" : "left";
           ctx.fillText(label, bar.x + (neg ? -6 : 6), bar.y);
           ctx.restore();

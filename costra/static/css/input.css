@@ -222,3 +222,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Print: content only, colours kept (badges, bars, legends), cards not split. */
+@media print {
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  main { padding-bottom: 0 !important; }
+  .card { break-inside: avoid; box-shadow: none; }
+  .seg, .btn { display: none !important; }
+}

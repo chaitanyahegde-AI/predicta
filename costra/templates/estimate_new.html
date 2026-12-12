@@ -116,6 +116,20 @@
           <p class="mt-0.5 text-sm text-ink-2">How much software, and how settled the requirements are.</p>
 
           <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <fieldset class="sm:col-span-2" aria-describedby="help-delivery err-delivery">
+              <legend class="field-label">How finished does it need to be?</legend>
+              <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {% for d in delivery_levels %}
+                <label class="choice">
+                  <input type="radio" name="delivery" value="{{ d.key }}" {% if values.delivery == d.key %}checked{% endif %}>
+                  <span class="choice-title">{{ d.label }}</span><span class="choice-help">{{ d.help }}</span>
+                </label>
+                {% endfor %}
+              </div>
+              <p id="help-delivery" class="field-help">A prototype costs far less than a scalable production system of the same size: it skips most testing, security and performance work.</p>
+              {{ err("delivery") }}
+            </fieldset>
+
             <fieldset class="sm:col-span-2">
               <legend class="field-label">How do you want to size it?</legend>
               <div class="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -275,6 +289,10 @@
             <p class="mt-1 text-xs text-ink-2">80% confidence range</p>
           </div>
           <p class="mt-4 hidden border-t border-line pt-3 text-sm" data-preview-risk></p>
+          <div class="mt-3 hidden rounded-(--radius-control) border border-over-line bg-over-soft px-3 py-2 text-xs text-ink-2" role="note" data-preview-feasibility>
+            <p class="flex items-center gap-1.5 font-medium text-over">{{ icon("triangle-alert", "icon-sm") }}Plan can’t fit this size</p>
+            <p class="mt-1" data-preview-feasibility-text></p>
+          </div>
         </div>
         <p class="mt-3 hidden text-xs text-over" data-preview-error>Preview is unavailable right now. You can still run the prediction.</p>
       </div>

@@ -164,6 +164,21 @@ TECH_STACKS = [
     {"key": "lowcode", "name": "Low-code (Salesforce / Power Apps)", "loc_per_fp": 20, "productivity": 0.80, "licence_per_month": 1_60_000},
 ]
 
+# Delivery level: how finished and how scalable the software has to be.
+# ``effort`` scales the build effort (testing, security, performance, ops work);
+# ``infra`` scales hosting. A working prototype skips most hardening.
+DELIVERY_LEVELS = [
+    {"key": "prototype", "label": "Working prototype", "effort": 0.55, "infra": 0.4,
+     "help": "Core features work for demos or a pilot. Few users, little hardening."},
+    {"key": "mvp", "label": "MVP", "effort": 0.75, "infra": 0.7,
+     "help": "Real users at small scale. Basic security, testing and monitoring."},
+    {"key": "production", "label": "Production", "effort": 1.0, "infra": 1.0,
+     "help": "Fully tested, secure and monitored. Scales to the expected load."},
+    {"key": "critical", "label": "High-scale / critical", "effort": 1.3, "infra": 1.6,
+     "help": "Heavy load, high availability, audits. Downtime is costly."},
+]
+DEFAULT_DELIVERY = "production"
+
 # Requirements volatility: expected share of requirements that change after kickoff.
 VOLATILITY_LEVELS = [
     {"key": "low", "label": "Low", "share": 0.10, "help": "Signed-off spec, regulatory or migration work"},

@@ -28,7 +28,7 @@
 {%- set cls = {"under": "text-under", "on": "text-on", "over": "text-over"}[status] -%}
 <span class="num inline-flex items-center gap-1 font-medium {{ cls }}">
   {%- if pct_value > 0 %}{{ icon("arrow-up-right", "icon-sm") }}{% elif pct_value < 0 %}{{ icon("arrow-down-right", "icon-sm") }}{% else %}{{ icon("minus", "icon-sm") }}{% endif -%}
-  {{ pct_value|pct(1, True) }}
+  {{ pct_value|variance }}
 </span>
 {%- endmacro %}
 

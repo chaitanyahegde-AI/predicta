@@ -33,6 +33,7 @@
     domain: function (v) { return v ? "" : "Choose the business domain."; },
     stack: function (v) { return v ? "" : "Choose the main tech stack."; },
     methodology: function (v) { return v ? "" : "Choose a delivery methodology."; },
+    delivery: function (v) { return v ? "" : "Choose how finished the software needs to be."; },
     start: function (v) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? "" : "Enter the start month."; },
     budget: function (v) {
       if (!v) return "";
@@ -232,7 +233,7 @@
         ["Methodology", val("methodology")], ["Start", val("start") ? new Date(val("start") + "-01").toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : "—"],
         ["Budget", budget ? fmt.inrCompact(budget) + " (₹" + fmt.groupIndian(budget) + ")" : "Not set"],
       ]],
-      [2, "Size & scope", [["Size", size], ["Integrations", val("integrations")], ["Requirements volatility", meta.volatility[val("volatility")] || "—"]]],
+      [2, "Size & scope", [["Delivery level", meta.delivery[val("delivery")] || "—"], ["Size", size], ["Integrations", val("integrations")], ["Requirements volatility", meta.volatility[val("volatility")] || "—"]]],
       [3, "Team & schedule", [
         ["Team", val("team_size") + " people"], ["Duration", val("duration_months") + " months"],
         ["Experience", val("dev_experience") + " years average"], ["Complexity", meta.complexity[val("complexity")] || "—"],
@@ -333,6 +334,16 @@
       risk.appendChild(document.createTextNode(" chance of going over the budget"));
       risk.classList.remove("hidden");
     } else risk.classList.add("hidden");
+    var feas = $("[data-preview-feasibility]", preview);
+    if (d.feasibility) {
+      var f = d.feasibility;
+      $("[data-preview-feasibility-text]", preview).textContent =
+        "This size is about " + fmt.groupIndian(Math.round(f.effort_pm)) + " person-months of work; the team and timeline give " +
+        fmt.groupIndian(f.capacity_pm) + ". " +
+        (f.team_needed ? "You’d need about " + f.team_needed + " people, or " + f.months_needed + " months." :
+                         "No team size fits this timeline. Check the size, or plan it in phases.");
+      feas.classList.remove("hidden");
+    } else feas.classList.add("hidden");
   }
 
   form.addEventListener("input", updatePreview);

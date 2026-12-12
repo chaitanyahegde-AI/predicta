@@ -52,6 +52,13 @@ def pct(x: float, digits: int = 1, signed: bool = False) -> str:
     return s
 
 
+def variance(x: float, digits: int = 1) -> str:
+    """Signed variance vs budget; past +200% it reads as a multiple ('27.6× budget')."""
+    if x >= 200:
+        return f"{x / 100 + 1:,.1f}× budget"
+    return pct(x, digits, True)
+
+
 def short_date(iso: str) -> str:
     d = date.fromisoformat(iso)
     return f"{d.day} {d.strftime('%b')}"
@@ -63,3 +70,4 @@ def register(app) -> None:
     app.jinja_env.filters["pct"] = pct
     app.jinja_env.filters["short_date"] = short_date
     app.jinja_env.filters["group_indian"] = group_indian
+    app.jinja_env.filters["variance"] = variance
